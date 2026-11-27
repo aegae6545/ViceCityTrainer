@@ -1,0 +1,6 @@
+*.log
+*.bak
+*.pdb
+*.user
+.vs/
+obj/
