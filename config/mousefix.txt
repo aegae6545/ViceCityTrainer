@@ -1,0 +1,2 @@
+mouse_x 0.0
+mouse_y 0.75
