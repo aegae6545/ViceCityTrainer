@@ -19,10 +19,10 @@ namespace VCMod
 
             // ---------------- 驾驶 ----------------
             GroupBox g1 = Group(t, "驾驶（侠盗无双对齐）", 8, 8, 470, 268);
-            cbNos = Cb(g1, "NOS 加速（按住 Shift，沿车头补推力）", 12, 24, 430, delegate(bool on)
+            cbNos = Cb(g1, "氮气加速（按住 Shift，沿车头补推力）", 12, 24, 430, delegate(bool on)
             {
                 Feat.Nos = on;
-                Log("NOS " + (on ? "开（按住 Shift）" : "关"));
+                Log("氮气加速 " + (on ? "开（按住 Shift）" : "关"));
             });
             cbAirBrake = Cb(g1, "空中刹车 / 悬停（按住空格，WASD 平移）", 12, 50, 440, delegate(bool on)
             {
@@ -40,9 +40,9 @@ namespace VCMod
                 Log("超级速度 " + (on ? "开" : "关"));
             });
 
-            Lbl(g1, "NOS 推力", 12, 136, 70);
+            Lbl(g1, "氮气推力", 12, 136, 70);
             NumericUpDown nos = Num(g1, 88, 134, 70, 0.02m, 0.5m, 0.10m, 2);
-            Btn(g1, "应用", 164, 133, 60, 26, delegate { Feat.NosPower = (float)nos.Value; Log("NOS 推力 = " + nos.Value); });
+            Btn(g1, "应用", 164, 133, 60, 26, delegate { Feat.NosPower = (float)nos.Value; Log("氮气推力 = " + nos.Value); });
             Lbl(g1, "跳力", 236, 136, 40);
             NumericUpDown jump = Num(g1, 278, 134, 70, 0.1m, 1.5m, 0.42m, 2);
             Btn(g1, "应用", 354, 133, 60, 26, delegate { Feat.JumpPower = (float)jump.Value; Log("跳跃冲量 = " + jump.Value); });
@@ -57,7 +57,7 @@ namespace VCMod
             Btn(g1, "车辆瞬移到面前", 120, 170, 130, 30, delegate { Log(G.BringVehicle()); });
             Btn(g1, "传送到载具旁", 258, 170, 120, 30, delegate { Log(G.WarpToVehicle()); });
             Lbl(g1, "空格同时是手刹：地面上按住会把车钉死，空中按住就是悬停/刹车。", 12, 210, 440);
-            Lbl(g1, "这些功能都靠 20ms 周期任务写内存，不需要注入 DLL。", 12, 232, 440);
+            Lbl(g1, "这些功能都靠 20ms 周期任务写内存，不需要注入动态链接库。", 12, 232, 440);
 
             // ---------------- 拾取物 ----------------
             GroupBox g2 = Group(t, "拾取物聚拢（对应「所有武器/包裹集中在一个地方」）", 486, 8, 470, 196);
@@ -69,8 +69,8 @@ namespace VCMod
             Btn(g2, "导出清单", 120, 96, 100, 28, delegate { Log(G.ExportPickups()); });
             Btn(g2, "刷武器箱", 228, 96, 100, 28, delegate { Log(Feat.SpawnPickupRing(0, 30)); RefreshPickupLabel(); });
             Btn(g2, "刷包裹箱", 336, 96, 100, 28, delegate { Log(Feat.SpawnPickupRing(1, 30)); RefreshPickupLabel(); });
-            Lbl(g2, "实现：直接改写 CPickups 表（0x945D30，336 × 0x34）里的坐标，", 12, 128, 440);
-            Lbl(g2, "并同步改写对应 CObject 的坐标与速度，按 10 列网格排在玩家前方。", 12, 150, 440);
+            Lbl(g2, "实现：直接改写拾取物表（0x945D30，336 × 0x34）里的坐标，", 12, 128, 440);
+            Lbl(g2, "并同步改写对应物件的坐标与速度，按 10 列网格排在玩家前方。", 12, 150, 440);
             Lbl(g2, "已收集的包裹（类型 0）不会复活，这一点与无双一致。", 12, 172, 440);
 
             // ---------------- 一键召唤 / 作弊 ----------------
@@ -97,7 +97,7 @@ namespace VCMod
             Btn(g3, "只剩轮子", 492, 112, 100, 30, delegate { CheatToggle("WHEELSAREALLINEED", sessionWheels, delegate(bool on) { sessionWheels = on; }); });
 
             Lbl(g3, "说明：这几项直接写游戏自己的作弊开关变量（与「作弊码」页共用），", 12, 160, 900);
-            Lbl(g3, "点一下开、再点一下关；不需要输入作弊码，也不会弹「CHEAT ACTIVATED」。", 12, 182, 900);
+            Lbl(g3, "点一下开、再点一下关；不需要输入作弊码，也不会弹「作弊已激活」提示。", 12, 182, 900);
             Lbl(g3, "「行人暴动 / 行人攻击你」是一次性覆盖，重读存档才会恢复。", 12, 204, 900);
 
             Lbl(g3, "当前车颜色", 12, 238, 80);
@@ -132,7 +132,7 @@ namespace VCMod
             NumericUpDown hs = Num(g6, 54, 22, 60, 1m, 3.0m, 1m, 2);
             Btn(g6, "应用", 122, 21, 70, 26, delegate { Feat.HeadScale = (float)hs.Value; Log("大头 = " + hs.Value); });
             Btn(g6, "还原 1.0", 200, 21, 80, 26, delegate { Feat.HeadScale = 1f; hs.Value = 1m; Log("大头还原"); });
-            Lbl(g6, "BONE_head=5，只缩头骨帧，身体不变", 290, 26, 175);
+            Lbl(g6, "只缩头骨骨骼（编号 5），身体不变", 290, 26, 175);
 
             GroupBox g5 = Group(mt, "模型替换（奥特曼 · 可逆）", 8, 80, 470, 96);
             Btn(g5, "安装奥特曼模型", 12, 24, 140, 28, delegate

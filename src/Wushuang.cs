@@ -421,6 +421,10 @@ namespace VCMod
         public static volatile bool FreeCam;            // 自由相机（SCM 015F/0160 固定相机）
         public static volatile bool FreezeTimer;        // 冻结任务计时器（COnscreenTimer::m_bTimerFeezed）
         private static bool _timerFrozen;
+        // 冻结时把计时器变量本身也按住：即使游戏某条路径清掉冻结位/计时器换槽，数值也不会继续走
+        private static bool _holdTimerInit;
+        private static uint _holdTimerVar;
+        private static int _holdTimerMs;
         public static volatile float FreeCamSpeed = 0.8f;
         private static bool _freeInited;
         private static float _fcx, _fcy, _fcz, _fcyaw, _fcpitch;
@@ -452,6 +456,52 @@ namespace VCMod
         public static void FreeCamNudge(float dx, float dy, float dz)
         {
             _fcx += dx; _fcy += dy; _fcz += dz;
+        }
+
+        // ---- 任务计时器 ----------------------------------------------------
+        public static TimerInfo CurrentTimer() { return Mission.ReadTimer(); }
+
+        /// <summary>把当前屏幕计时器加/减秒数；冻结中同步更新按住的数值。</summary>
+        public static string TimerAddSeconds(int sec)
+        {
+            TimerInfo t = Mission.ReadTimer();
+            if (!t.Active) return "当前没有任务计时器（进任务/比赛后再用）";
+            int ms = t.Ms + sec * 1000;
+            if (ms < 0) ms = 0;
+            Mission.WriteTimerMs(t.VarOff, ms);
+            if (_holdTimerInit && _holdTimerVar == t.VarOff) _holdTimerMs = ms;
+            return "计时器 " + TimerInfo.FormatMs(ms) + "（" + (sec >= 0 ? "+" : "") + sec + " 秒）";
+        }
+
+        /// <summary>把当前屏幕计时器设为指定秒数。</summary>
+        public static string TimerSetSeconds(int sec)
+        {
+            TimerInfo t = Mission.ReadTimer();
+            if (!t.Active) return "当前没有任务计时器（进任务/比赛后再用）";
+            int ms = Math.Max(0, sec) * 1000;
+            Mission.WriteTimerMs(t.VarOff, ms);
+            if (_holdTimerInit && _holdTimerVar == t.VarOff) _holdTimerMs = ms;
+            return "计时器设为 " + TimerInfo.FormatMs(ms);
+        }
+
+        /// <summary>冻结期间按住计时器变量（每 20ms 写回一次）。</summary>
+        private static void HoldTimerTick()
+        {
+            TimerInfo t = Mission.ReadTimer();
+            if (!t.Active)
+            {
+                _holdTimerInit = false;
+                _holdTimerVar = 0;
+                return;
+            }
+            if (!_holdTimerInit || _holdTimerVar != t.VarOff)
+            {
+                _holdTimerVar = t.VarOff;
+                _holdTimerMs = t.Ms;
+                _holdTimerInit = true;
+                return;
+            }
+            if (t.Ms != _holdTimerMs) Mission.WriteTimerMs(t.VarOff, _holdTimerMs);
         }
 
         private static void FreeCamTick(uint me)
@@ -578,16 +628,22 @@ namespace VCMod
                 _hudHidden = false;
             }
 
-            // 冻结任务计时器：写 CUserDisplay::OnscnTimer + 0xF1（m_bTimerFeezed）
+            // 冻结任务计时器：双层冻结
+            // 1) 写 CUserDisplay::OnscnTimer + 0xF1（m_bTimerFeezed），引擎自己的倒计时逻辑停走；
+            // 2) 把当前计时器变量（ScriptSpace + 槽内偏移）的值按住并每 20ms 写回，
+            //    防止脚本/任务切换把冻结位清掉、或计时器换了槽位后继续倒计。
             if (FreezeTimer)
             {
                 if (G.P.ReadByte(G.ONSCREEN_TIMER_BASE + (uint)G.ONSCREEN_TIMER_FROZEN) == 0)
                     G.P.WriteByte(G.ONSCREEN_TIMER_BASE + (uint)G.ONSCREEN_TIMER_FROZEN, 1);
+                HoldTimerTick();
                 _timerFrozen = true;
             }
             else if (_timerFrozen)
             {
                 G.P.WriteByte(G.ONSCREEN_TIMER_BASE + (uint)G.ONSCREEN_TIMER_FROZEN, 0);
+                _holdTimerInit = false;
+                _holdTimerVar = 0;
                 _timerFrozen = false;
             }
 

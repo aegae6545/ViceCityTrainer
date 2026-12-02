@@ -60,13 +60,13 @@ namespace VCMod
                 .Add("BOOOOOORING", "游戏减速"));
             g.Add(new CheatGroup("刷车")
                 .Add("PANZER", "犀牛坦克")
-                .Add("TRAVELINSTYLE", "Bloodring Banger")
-                .Add("GETTHEREQUICKLY", "Bloodring Banger（2）")
-                .Add("GETTHEREFAST", "Sabre Turbo")
-                .Add("GETTHEREVERYFASTINDEED", "Hotring Racer")
-                .Add("GETTHEREAMAZINGLYFAST", "Hotring Racer（2）")
-                .Add("THELASTRIDE", "Romero 灵车")
-                .Add("ROCKANDROLLCAR", "Love Fist 加长车")
+                .Add("TRAVELINSTYLE", "血环赛车 A")
+                .Add("GETTHEREQUICKLY", "血环赛车 B")
+                .Add("GETTHEREFAST", "军刀涡轮")
+                .Add("GETTHEREVERYFASTINDEED", "热环赛车 A")
+                .Add("GETTHEREAMAZINGLYFAST", "热环赛车 B")
+                .Add("THELASTRIDE", "罗梅罗灵车")
+                .Add("ROCKANDROLLCAR", "爱之拳加长车")
                 .Add("RUBBISHCAR", "垃圾车")
                 .Add("BETTERTHANWALKING", "高尔夫球车"));
             g.Add(new CheatGroup("载具")
@@ -91,16 +91,16 @@ namespace VCMod
                 .Add("DEEPFRIEDMARSBARS", "玩家变胖")
                 .Add("PROGRAMMER", "玩家变瘦"));
             g.Add(new CheatGroup("换皮肤")
-                .Add("LOOKLIKELANCE", "Lance Vance")
-                .Add("MYSONISALAWYER", "Ken Rosenberg")
-                .Add("ILOOKLIKEHILARY", "Hilary King")
-                .Add("ROCKANDROLLMAN", "Love Fist（Jezz）")
-                .Add("WELOVEOURDICK", "Love Fist（Dick）")
-                .Add("ONEARMEDBANDIT", "Phil Cassidy")
-                .Add("IDONTHAVETHEMONEYSONNY", "Sonny Forelli")
-                .Add("FOXYLITTLETHING", "Mercedes")
-                .Add("CHEATSHAVEBEENCRACKED", "Ricardo Diaz")
-                .Add("IWANTBIGTITS", "Candy Suxxx"));
+                .Add("LOOKLIKELANCE", "兰斯·万斯")
+                .Add("MYSONISALAWYER", "肯·罗森伯格")
+                .Add("ILOOKLIKEHILARY", "希拉里·金")
+                .Add("ROCKANDROLLMAN", "爱之拳主唱（杰兹）")
+                .Add("WELOVEOURDICK", "爱之拳贝斯手（迪克）")
+                .Add("ONEARMEDBANDIT", "菲尔·卡西迪")
+                .Add("IDONTHAVETHEMONEYSONNY", "桑尼·福雷利")
+                .Add("FOXYLITTLETHING", "梅赛德斯")
+                .Add("CHEATSHAVEBEENCRACKED", "里卡多·迪亚兹")
+                .Add("IWANTBIGTITS", "坎迪·苏克斯"));
             return g;
         }
 
@@ -188,12 +188,80 @@ namespace VCMod
             }
         }
 
+        // ---- 类别中文名（载具 / 行人通用）------------------------------------
+        public static string KindCn(string kind)
+        {
+            switch (kind)
+            {
+                case "car": return "汽车";
+                case "boat": return "船";
+                case "bike": return "摩托车";
+                case "bmx": return "自行车";
+                case "trailer": return "拖车";
+                case "plane": return "飞机";
+                case "heli": return "直升机";
+                case "train": return "火车";
+                case "civmale": return "平民男";
+                case "civfemale": return "平民女";
+                case "cop": return "警察";
+                case "special": return "特殊";
+                case "emergency": return "急救";
+                case "fireman": return "消防员";
+                case "criminal": return "罪犯";
+                case "prostitute": return "妓女";
+                case "gang1": return "帮派1";
+                case "gang2": return "帮派2";
+                case "gang3": return "帮派3";
+                case "gang4": return "帮派4";
+                case "gang5": return "帮派5";
+                case "gang6": return "帮派6";
+                case "gang7": return "帮派7";
+                case "gang8": return "帮派8";
+                case "gang9": return "帮派9";
+                default: return kind;
+            }
+        }
+
+        /// <summary>下拉框里的中文类别 → ide 里的原始类别值（用于筛选）。</summary>
+        public static string KindKey(string cn)
+        {
+            switch (cn)
+            {
+                case "汽车": return "car";
+                case "船": return "boat";
+                case "摩托车": return "bike";
+                case "自行车": return "bmx";
+                case "拖车": return "trailer";
+                case "飞机": return "plane";
+                case "直升机": return "heli";
+                case "火车": return "train";
+                case "平民男": return "civmale";
+                case "平民女": return "civfemale";
+                case "警察": return "cop";
+                case "特殊": return "special";
+                case "急救": return "emergency";
+                case "消防员": return "fireman";
+                case "罪犯": return "criminal";
+                case "妓女": return "prostitute";
+                case "帮派1": return "gang1";
+                case "帮派2": return "gang2";
+                case "帮派3": return "gang3";
+                case "帮派4": return "gang4";
+                case "帮派5": return "gang5";
+                case "帮派6": return "gang6";
+                case "帮派7": return "gang7";
+                case "帮派8": return "gang8";
+                case "帮派9": return "gang9";
+                default: return cn;
+            }
+        }
+
         // ---- peds ------------------------------------------------------------
         internal sealed class PedDef
         {
             public int Id; public string Name; public string Kind;
             public PedDef(int id, string name, string kind) { Id = id; Name = name; Kind = kind; }
-            public override string ToString() { return Name + "  [" + Id + " " + Kind + "]"; }
+            public override string ToString() { return Name + "  [" + Id + " " + KindCn(Kind) + "]"; }
         }
 
         public static List<PedDef> LoadPeds(string gameDir)
@@ -237,10 +305,71 @@ namespace VCMod
         // ---- garage ----------------------------------------------------------
         internal sealed class VehDef
         {
-            public int Id; public string Name; public string Kind;
-            public VehDef(int id, string name, string kind) { Id = id; Name = name; Kind = kind; }
-            public override string ToString() { return Name + "  [" + Id + " " + Kind + "]"; }
+            public int Id; public string Name; public string Model; public string Kind;
+            public VehDef(int id, string name, string model, string kind) { Id = id; Name = name; Model = model; Kind = kind; }
+            public string DisplayName
+            {
+                get
+                {
+                    string cn;
+                    return CnVehicle.TryGetValue(Model.ToLowerInvariant(), out cn) ? cn : Name;
+                }
+            }
+            public override string ToString()
+            {
+                return DisplayName + "（" + Model + "）  [" + Id + " " + KindCn(Kind) + "]";
+            }
         }
+
+        /// <summary>VC 1.0 全部 107 辆载具的中文显示名（按 .dff 模型名索引）。</summary>
+        public static readonly Dictionary<string, string> CnVehicle = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "landstal", "陆行者" }, { "idaho", "爱达荷" }, { "stinger", "毒刺" },
+            { "linerun", "长途货车" }, { "peren", "万年青" }, { "sentinel", "哨兵" },
+            { "rio", "里约快艇" }, { "firetruk", "消防车" }, { "trash", "垃圾车" },
+            { "stretch", "加长轿车" }, { "manana", "玛纳纳" }, { "infernus", "地狱火" },
+            { "voodoo", "巫毒" }, { "pony", "小马面包车" }, { "mule", "骡子货车" },
+            { "cheetah", "猎豹" }, { "ambulan", "救护车" }, { "fbicar", "联邦调查局车" },
+            { "moonbeam", "月光面包车" }, { "esperant", "世界语" }, { "taxi", "出租车" },
+            { "washing", "华盛顿" }, { "bobcat", "山猫皮卡" }, { "mrwhoop", "冰淇淋车" },
+            { "bfinject", "沙滩吉普" }, { "hunter", "猎手武装直升机" }, { "police", "警车" },
+            { "enforcer", "警用装甲车" }, { "securica", "运钞车" }, { "banshee", "女妖" },
+            { "predator", "掠夺者快艇" }, { "bus", "公交车" }, { "rhino", "犀牛坦克" },
+            { "barracks", "运兵车" }, { "cuban", "古巴赫尔墨斯" }, { "chopper", "直升机" },
+            { "angel", "天使摩托" }, { "coach", "长途客车" }, { "cabbie", "老式出租车" },
+            { "stallion", "种马跑车" }, { "rumpo", "伦波面包车" }, { "rcbandit", "遥控赛车" },
+            { "romero", "罗梅罗灵车" }, { "packer", "平板拖车" }, { "sentxs", "哨兵 XS" },
+            { "admiral", "海军上将" }, { "squalo", "鲨鱼快艇" }, { "seaspar", "海上麻雀直升机" },
+            { "pizzaboy", "披萨摩托" }, { "gangbur", "帮派面包车" }, { "airtrain", "空运客机" },
+            { "deaddodo", "渡渡鸟飞机" }, { "speeder", "快艇" }, { "reefer", "冷藏游艇" },
+            { "tropic", "热带游艇" }, { "flatbed", "平板货车" }, { "yankee", "洋基卡车" },
+            { "caddy", "高尔夫球车" }, { "zebra", "斑马出租车" }, { "topfun", "顶级娱乐厢车" },
+            { "skimmer", "水上飞机" }, { "pcj600", "PCJ600 摩托" }, { "faggio", "小踏板摩托" },
+            { "freeway", "高速公路摩托" }, { "rcbaron", "遥控男爵飞机" }, { "rcraider", "遥控袭击者直升机" },
+            { "glendale", "格伦代尔" }, { "oceanic", "海洋" }, { "sanchez", "桑切斯越野摩托" },
+            { "sparrow", "麻雀直升机" }, { "patriot", "爱国者" }, { "lovefist", "爱之拳加长车" },
+            { "coastg", "海岸警卫队快艇" }, { "dinghy", "橡皮艇" }, { "hermes", "赫尔墨斯" },
+            { "sabre", "军刀" }, { "sabretur", "军刀涡轮" }, { "pheonix", "凤凰" },
+            { "walton", "沃尔顿皮卡" }, { "regina", "里贾纳" }, { "comet", "彗星" },
+            { "deluxo", "德罗索" }, { "burrito", "墨西哥卷面包车" }, { "spand", "斯潘德快递车" },
+            { "marquis", "侯爵游艇" }, { "baggage", "行李搬运车" }, { "kaufman", "考夫曼出租车" },
+            { "maverick", "小牛直升机" }, { "vcnmav", "VCN 新闻直升机" }, { "rancher", "牧场车" },
+            { "fbiranch", "联邦调查局牧场车" }, { "virgo", "处女座" }, { "greenwoo", "格林伍德" },
+            { "jetmax", "古巴喷气快艇" }, { "hotring", "热环赛车" }, { "sandking", "沙滩之王" },
+            { "blistac", "布利斯塔紧凑型" }, { "polmav", "警用小牛直升机" }, { "boxville", "箱型车" },
+            { "benson", "本森卡车" }, { "mesa", "梅萨越野车" }, { "rcgoblin", "遥控哥布林直升机" },
+            { "hotrina", "热环赛车 A" }, { "hotrinb", "热环赛车 B" }, { "bloodra", "血环赛车 A" },
+            { "bloodrb", "血环赛车 B" }, { "vicechee", "警用猎豹" },
+        };
+
+        /// <summary>按车型 id 取中文标签（刷车日志用；未知车型回退成「模型 id」）。</summary>
+        public static string VehicleLabel(int id)
+        {
+            foreach (VehDef v in _vehCache) if (v.Id == id) return v.DisplayName + "（" + v.Model + "）";
+            return "模型 " + id;
+        }
+
+        internal static List<VehDef> _vehCache = new List<VehDef>();
 
         public static List<VehDef> LoadVehicles(string gameDir)
         {
@@ -274,10 +403,11 @@ namespace VCMod
                     string name = string.IsNullOrEmpty(game) ? model : game;
                     if (name.Length > 1) name = char.ToUpperInvariant(name[0]) + name.Substring(1).ToLowerInvariant();
                     seen.Add(id);
-                    list.Add(new VehDef(id, name, kind));
+                    list.Add(new VehDef(id, name, model, kind));
                 }
             }
             list.Sort(delegate(VehDef a, VehDef b) { return a.Id.CompareTo(b.Id); });
+            _vehCache = list;
             return list;
         }
     }

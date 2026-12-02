@@ -61,6 +61,7 @@ namespace VCMod
             BuildVehicleTab();
             BuildPedTab();
             BuildWorldTab();
+            BuildMissionTab();
             BuildTeleportTab();
             BuildCheatTab();
             BuildHotkeyTab();
@@ -97,9 +98,14 @@ namespace VCMod
         // ================= helpers =================
         private static Label Lbl(Control parent, string text, int x, int y, int w)
         {
+            return Lbl(parent, text, x, y, w, 20);
+        }
+
+        private static Label Lbl(Control parent, string text, int x, int y, int w, int h)
+        {
             Label l = new Label();
             l.Text = text; l.AutoSize = false;
-            l.SetBounds(x, y, w, 20);
+            l.SetBounds(x, y, w, h);
             l.TextAlign = ContentAlignment.MiddleLeft;
             parent.Controls.Add(l);
             return l;
@@ -273,12 +279,12 @@ namespace VCMod
             Cb(g3, "隐形", 204, 50, 90, delegate(bool on) { Feat.Invisible = on; if (!on && G.Ready) G.SetVisible(G.PlayerPed(), true); });
             Cb(g3, "无限体力（跑步不喘）", 12, 78, 200, delegate(bool on) { G.SetInfiniteSprint(on); Log("无限体力 " + (on ? "开" : "关")); });
             Cb(g3, "快速换弹", 12, 104, 140, delegate(bool on) { G.SetFastReload(on); });
-            Cb(g3, "不累（NeverTired）", 160, 104, 150, delegate(bool on) { G.SetNeverTired(on); });
+            Cb(g3, "不累（体力永不下降）", 160, 104, 150, delegate(bool on) { G.SetNeverTired(on); });
             Cb(g3, "全部防护一键开", 12, 134, 150, delegate(bool on)
             {
                 Feat.P_Bullet = Feat.P_Fire = Feat.P_Expl = Feat.P_Coll = Feat.P_Melee = on;
             });
-            Lbl(g3, "防护位是实体标志，等价于游戏 SET_CHAR_PROOF。", 12, 164, 300);
+            Lbl(g3, "防护位是实体标志，等价于游戏自带的角色防护指令。", 12, 164, 300);
 
             GroupBox g4 = Group(t, "移动 / 外观 / 状态", 8, 216, 948, 236);
             Cb(g4, "人物/载具飞行（WASD 平移，空格上升，Shift 下降，自动悬停）", 12, 24, 470, delegate(bool on)
@@ -293,18 +299,18 @@ namespace VCMod
             Cb(g4, "超级速度", 12, 50, 120, delegate(bool on) { Feat.SuperRun = on; });
             Cb(g4, "水上行走", 140, 50, 120, delegate(bool on) { Feat.WaterWalk = on; });
             Cb(g4, "冻结位置", 268, 50, 120, delegate(bool on) { Feat.FreezePos = on; if (on) { Feat.CaptureFreezePoint(); Log("已记录冻结坐标"); } });
-            Lbl(g4, "视野 FOV", 400, 52, 70);
+            Lbl(g4, "视野角度", 400, 52, 70);
             numFov = Num(g4, 472, 48, 60, 20, 150, 70, 0);
-            Btn(g4, "应用", 538, 47, 56, 26, delegate { Feat.FovValue = (float)numFov.Value; Feat.FovOn = true; Log("FOV = " + numFov.Value); });
-            Btn(g4, "还原", 600, 47, 56, 26, delegate { Feat.FovOn = false; G.SetFov(70f); Log("FOV 还原 70"); });
+            Btn(g4, "应用", 538, 47, 56, 26, delegate { Feat.FovValue = (float)numFov.Value; Feat.FovOn = true; Log("视野角度 = " + numFov.Value); });
+            Btn(g4, "还原", 600, 47, 56, 26, delegate { Feat.FovOn = false; G.SetFov(70f); Log("视野角度还原为 70"); });
             Cb(g4, "覆盖层（F1 开关）", 668, 50, 180, delegate(bool on) { SetOverlay(on); });
 
             lblState = Lbl(g4, "状态：--", 12, 84, 920);
             lblVeh = Lbl(g4, "载具：--", 12, 108, 920);
-            Lbl(g4, "热键：F1 覆盖层  F2 无敌  F3 锁甲  F4 永不通缉  F5 刷车  F6 修车  F9 飞行  F10 冻结时间", 12, 136, 920);
+            Lbl(g4, "热键：F1 覆盖层  F2 无敌  F3 锁甲  F4 永不通缉  F5 刷车  F6 修车  F9 飞行  F10 冻结任务计时器", 12, 136, 920);
             Lbl(g4, "说明：生命/护甲/金钱/通缉/属性都是内存直写；防护、隐形、飞行、水上行走由 20ms 周期任务持续维持。", 12, 164, 920);
             Lbl(g4, "★ 所有「持续」类功能在人物出现（读档/开新档）后才生效；菜单里读不到玩家属正常。", 12, 188, 920);
-            Cb(g4, "车内鼠标拖拽视角（写相机 Beta/Alpha）", 12, 208, 300, delegate(bool on)
+            Cb(g4, "车内鼠标拖拽视角（写相机水平/垂直朝向）", 12, 208, 300, delegate(bool on)
             {
                 Feat.CarMouseLook = on;
                 Log("车内鼠标视角 " + (on ? "开" : "关"));
@@ -359,10 +365,10 @@ namespace VCMod
                 Log("已引爆 " + n + " 辆车");
             });
             Btn(g2, "清空通缉", 288, 120, 110, 30, delegate { G.ClearWanted(); Log("已清空通缉"); });
-            Lbl(g2, "说明：瞄准/连发/弹药都是外部周期写入，无需注入 DLL；", 12, 156, 440);
+            Lbl(g2, "说明：瞄准/连发/弹药都是外部周期写入，无需注入动态链接库；", 12, 156, 440);
             Lbl(g2, "真正需要改代码（爆炸弹、穿墙弹、传送枪）的能力见「关于」页。", 12, 176, 440);
 
-            GroupBox g3 = Group(t, "子弹特效（代码洞 hook）", 476, 8, 480, 378);
+            GroupBox g3 = Group(t, "子弹特效（代码洞挂钩）", 476, 8, 480, 378);
             Cb(g3, "爆炸子弹（命中点 3 米爆炸）", 12, 24, 320, delegate(bool on)
             {
                 Feat.ExplosiveBullets = on;
@@ -403,11 +409,11 @@ namespace VCMod
                 Feat.GunCar = on;
                 Log("车辆枪 " + (on ? "开" : "关"));
             });
-            lblHook = Lbl(g3, "hook：未挂载", 12, 252, 450);
-            Lbl(g3, "原理：把 CWeapon::DoBulletImpact（0x5CEE60）前 10 字节改成 jmp，", 12, 280, 450);
-            Lbl(g3, "cave 里记下命中点与命中实体（mode+0x18/0x1C/0x20），主程序 tick 里", 12, 302, 450);
-            Lbl(g3, "做传送/击毁载具/拉车；穿墙弹另挂 ProcessLineOfSight（0x4D92D0）。", 12, 324, 450);
-            Lbl(g3, "全部关掉会把原字节写回；游戏重启后重点一下即可。", 12, 346, 450);
+            lblHook = Lbl(g3, "代码钩子：未挂载", 12, 252, 450);
+            Lbl(g3, "原理：把命中处理函数（CWeapon::DoBulletImpact，0x5CEE60）前 10 字节改成跳转，", 12, 280, 450);
+            Lbl(g3, "代码洞里记下命中点与命中实体（模式变量 +0x18/0x1C/0x20），主程序周期任务里", 12, 302, 450);
+            Lbl(g3, "做传送/击毁载具/拉车；穿墙弹另挂视线检测（ProcessLineOfSight，0x4D92D0）。", 12, 324, 450);
+            Lbl(g3, "全部关掉会把原字节写回；游戏重启后重新点一下即可。", 12, 346, 450);
         }
 
         // ================= 武器 =================
@@ -415,9 +421,10 @@ namespace VCMod
         {
             "1 铜指环","2 螺丝刀","3 高尔夫球杆","4 警棍","5 匕首","6 棒球棍","7 锤子","8 剁肉刀",
             "9 砍刀","10 武士刀","11 电锯","12 手雷","13 遥控手雷","14 催泪瓦斯","15 燃烧瓶",
-            "17 柯尔特45","18 蟒蛇左轮","19 霰弹枪","20 SPAS-12","21 短管霰弹枪","22 Tec-9","23 乌兹",
-            "24 消音英格拉姆","25 MP5","26 M4","27 Ruger","28 狙击枪","29 激光狙击枪",
-            "30 火箭筒","31 火焰喷射器","32 M60","33 加特林","36 照相机"
+            "17 柯尔特45","18 蟒蛇左轮","19 霰弹枪","20 SPAS-12 霰弹枪","21 短管霰弹枪",
+            "22 泰克-9 冲锋枪","23 乌兹","24 消音英格拉姆","25 MP5 冲锋枪","26 M4 步枪",
+            "27 鲁格步枪","28 狙击枪","29 激光狙击枪","30 火箭筒","31 火焰喷射器",
+            "32 M60 机枪","33 加特林","36 照相机"
         };
 
         private void BuildWeaponTab()
@@ -425,10 +432,10 @@ namespace VCMod
             TabPage t = NewTab(tabs, "武器");
 
             GroupBox g1 = Group(t, "武器套装（游戏原生作弊码）", 8, 8, 480, 110);
-            Btn(g1, "套装 1 · Thug", 12, 26, 140, 34, delegate { G.Cheat("THUGSTOOLS"); Log("武器套装 1"); });
-            Btn(g1, "套装 2 · Professional", 160, 26, 150, 34, delegate { G.Cheat("PROFESSIONALTOOLS"); Log("武器套装 2"); });
-            Btn(g1, "套装 3 · Nutter", 318, 26, 140, 34, delegate { G.Cheat("NUTTERTOOLS"); Log("武器套装 3"); });
-            Lbl(g1, "作弊码由 CPad::AddToPCCheatString 注入，游戏无需在前台。", 12, 74, 450);
+            Btn(g1, "套装 1 · 混混", 12, 26, 140, 34, delegate { G.Cheat("THUGSTOOLS"); Log("武器套装 1"); });
+            Btn(g1, "套装 2 · 专业", 160, 26, 150, 34, delegate { G.Cheat("PROFESSIONALTOOLS"); Log("武器套装 2"); });
+            Btn(g1, "套装 3 · 疯子", 318, 26, 140, 34, delegate { G.Cheat("NUTTERTOOLS"); Log("武器套装 3"); });
+            Lbl(g1, "作弊码由游戏自己的作弊输入接口注入，游戏无需在前台。", 12, 74, 450);
 
             GroupBox g2 = Group(t, "弹药", 8, 126, 480, 160);
             Lbl(g2, "补满所有武器弹药为", 12, 26, 150);
@@ -449,22 +456,25 @@ namespace VCMod
                 int sp = s.IndexOf(' ');
                 int.TryParse(s.Substring(0, sp), out type);
                 G.GiveWeapon(type, (int)ammo2.Value);
-                Log("已给予 " + s);
+                Log("已给予 " + s + "（模型已载入）");
             });
-            Btn(g3, "全部武器都给我", 302, 56, 140, 28, delegate
+            Btn(g3, "满槽武器（10 把）", 302, 56, 140, 28, delegate
             {
+                // VC 的武器背包只有 10 个槽（0 拳头/1 近战/2 投掷/3 手枪/4 霰弹/
+                // 5 冲锋/6 步枪/7 重武器/8 狙击/9 杂项），同槽武器会互相覆盖，
+                // 32 种类型物理上不可能同时持有。这里按 weapon.dat 的槽位各给最强 1 把。
+                int[] best = new int[] { 1, 11, 13, 18, 20, 25, 26, 33, 29, 34 };
+                string[] names = new string[] { "铜指环", "电锯", "遥控手雷", "蟒蛇左轮", "SPAS-12 霰弹枪",
+                                                "MP5 冲锋枪", "M4 步枪", "加特林", "激光狙击", "遥控起爆器" };
                 int n = 0;
-                foreach (string s in WeaponNames)
-                {
-                    int sp = s.IndexOf(' ');
-                    int type;
-                    if (int.TryParse(s.Substring(0, sp), out type) && type > 0) { G.GiveWeapon(type, 9999); n++; }
-                }
-                Log("已给予 " + n + " 种武器，各 9999 发");
+                foreach (int type in best) { G.GiveWeapon(type, 9999, false); n++; }
+                int models = G.PreloadWeaponModels();
+                Log("已按 10 个武器槽给满（每槽最强 1 把）：" + string.Join(" / ", names) + "；载入 " + models + " 个武器模型");
             });
-            Lbl(g3, "说明：CPed::GiveWeapon 直接调用，模型未载入时游戏会自己补载。", 12, 100, 430);
-            Lbl(g3, "「清空武器」写武器类型 0，不会影响任务进度。", 12, 124, 430);
-            Lbl(g3, "连发/无限弹药/无需换弹 在「战斗」页。", 12, 148, 430);
+            Lbl(g3, "说明：游戏引擎只有 10 个武器槽，同槽武器互相覆盖，32 种不可能同时持有；「满槽」= 每槽最强 1 把。", 12, 100, 430);
+            Lbl(g3, "其余武器用上面下拉框随时单给；想要全部类型都在手边，用「无双」页「聚拢所有武器」。", 12, 124, 430);
+            Lbl(g3, "给予武器接口会自动请求并载入模型，图标/枪模立刻可见。", 12, 148, 430);
+            Lbl(g3, "「清空武器」写武器类型 0，不会影响任务进度；连发/弹药在「战斗」页。", 12, 172, 430);
         }
     }
 }
