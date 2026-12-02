@@ -10,7 +10,7 @@
 
 直接到 [Releases](https://github.com/aegae6545/ViceCityTrainer/releases/latest) 下载：
 
-- `罪恶都市全能修改器.exe` — 主程序（185,344 字节，2026-12-01 构建）
+- `ViceCityTrainer.exe` — 主程序（界面标题为「罪恶都市 · 全能修改器」，185,344 字节，2026-12-01 构建）
 - `VCTest.exe` — 命令行自检工具（172,544 字节）
 
 也可以在 `bin/` 目录直接取用。运行前请先启动 1.0 版 `gta-vc.exe`。
