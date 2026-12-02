@@ -48,7 +48,7 @@ namespace VCMod
             if (!G.Ready) { LastError = "未连接"; return; }
             _cmd = G.Alloc(0x400);
             _script = G.Alloc(0x200);
-            if (_cmd == 0 || _script == 0) { LastError = "VirtualAllocEx 失败"; return; }
+            if (_cmd == 0 || _script == 0) { LastError = "申请游戏内存失败"; return; }
             _ready = true;
             // 把命令执行搬到游戏主线程：远程线程直接调 ProcessOneCommand 会和游戏脚本线程
             // 抢 ScriptParams（0x7D7438 起），实测会 0xC0000005 / 偏移 0（隐藏雷达、自由相机）。
@@ -102,6 +102,20 @@ namespace VCMod
 
         public static bool VmActive { get { return _vmActive; } }
 
+        /// <summary>轮询等脚本计数器动一次（游戏从暂停/加载恢复）；等到返回 true。</summary>
+        private static bool WaitVmActive(int ms)
+        {
+            if (!_ready || !G.Ready) return false;
+            ushort last = G.ScriptCounter();
+            Stopwatch sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < ms)
+            {
+                Thread.Sleep(50);
+                if (G.ScriptCounter() != last) { _vmActive = true; return true; }
+            }
+            return false;
+        }
+
         /// <summary>Builds and runs one command; returns local 0 (or the value of the first Out).</summary>
         public static int Run(int opcode, params object[] args)
         {
@@ -122,11 +136,13 @@ namespace VCMod
             if (allowRemote)
             {
                 G.ResumeGame(900);
-                if (!_vmActive)
+                // 刚切页签、或游戏正从暂停菜单恢复时，脚本计数器可能还要约 1 秒才开始动。
+                // 旧实现只做一次 80ms 采样，会把本可执行的命令误判成「脚本线程暂停」直接放弃
+                // （实测 12:35 / 12:39 的「刷出这辆车」失败）。这里最多再等 1.2s，并补一次唤醒。
+                if (!_vmActive && !WaitVmActive(1200))
                 {
-                    ushort c1 = G.ScriptCounter();
-                    Thread.Sleep(80);
-                    if (G.ScriptCounter() != c1) _vmActive = true;
+                    G.ResumeGame(600);
+                    WaitVmActive(800);
                 }
             }
             // 后台周期任务和 UI 线程都会走这里；命令缓冲是共用的，必须串行，

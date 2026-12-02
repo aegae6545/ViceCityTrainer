@@ -50,7 +50,7 @@ namespace VCMod
             foreach (KeyValuePair<int, string> f in _fix)
             {
                 int target;
-                if (!_labels.TryGetValue(f.Value, out target)) throw new Exception("asm label 未定义: " + f.Value);
+                if (!_labels.TryGetValue(f.Value, out target)) throw new Exception("汇编标签未定义: " + f.Value);
                 int rel = target - (f.Key + 4);
                 byte[] r = BitConverter.GetBytes(rel);
                 for (int i = 0; i < 4; i++) B[f.Key + i] = r[i];
@@ -168,7 +168,7 @@ namespace VCMod
 
             uint cave = (uint)Native.VirtualAllocEx(p.Handle, IntPtr.Zero, 0x400,
                 Native.MEM_COMMIT | Native.MEM_RESERVE, Native.PAGE_EXECUTE_READWRITE).ToInt32();
-            if (cave == 0) { Error = "VirtualAllocEx 失败"; return false; }
+            if (cave == 0) { Error = "申请游戏内存失败"; return false; }
             uint modeAddr = cave + 0x300;
 
             byte[] code = caveBuilder(cave, modeAddr, orig);
@@ -176,7 +176,7 @@ namespace VCMod
             if (!Native.WriteProcessMemory(p.Handle, (IntPtr)(int)cave, code, code.Length, out w))
             {
                 Native.VirtualFreeEx(p.Handle, (IntPtr)(int)cave, 0, Native.MEM_RELEASE);
-                Error = "写 cave 失败"; return false;
+                Error = "写代码洞失败"; return false;
             }
             Native.WriteInt32Slot(p.Handle, (IntPtr)(int)modeAddr, 0);
             // 把原字节和长度存在 cave 尾部，供下一次进程启动时自愈
@@ -262,7 +262,7 @@ namespace VCMod
         public string Status()
         {
             if (!Installed) return "未挂载" + (Error.Length > 0 ? "（" + Error + "）" : "");
-            return string.Format("已挂载 @0x{0:X} → cave 0x{1:X}（搬 {2} 字节，模式 {3}）",
+            return string.Format("已挂载 @0x{0:X} → 代码洞 0x{1:X}（搬 {2} 字节，模式 {3}）",
                 Target, Cave, Stolen, GetMode());
         }
     }

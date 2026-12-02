@@ -17,6 +17,7 @@ namespace VCMod
         private CheckBox cbWarp;
         private NumericUpDown numCount, numSpeed, numPedDen, numCarDen, numGravity, numHour, numMinute, numClockSpeed;
         private CheckBox cbPrecise;
+        private Label lblMissionTimer;
 
         // ================= 载具 =================
         private void BuildVehicleTab()
@@ -25,7 +26,7 @@ namespace VCMod
 
             GroupBox g1 = Group(t, "当前载具", 8, 8, 470, 226);
             lblVehState = Lbl(g1, "当前载具：无（步行）", 12, 24, 440);
-            Btn(g1, "修车（Fix）", 12, 54, 110, 30, delegate { G.RepairVehicle(); Log("已修复当前载具"); });
+            Btn(g1, "修车", 12, 54, 110, 30, delegate { G.RepairVehicle(); Log("已修复当前载具"); });
             Btn(g1, "翻正", 130, 54, 80, 30, delegate { uint v = G.PlayerVehicle(); if (v != 0) { G.FlipUpright(v); Log("已翻正"); } });
             Btn(g1, "停车", 218, 54, 80, 30, delegate { uint v = G.PlayerVehicle(); if (v != 0) { G.SetVelocity(v, 0, 0, 0); Log("已停车"); } });
             Btn(g1, "助推", 306, 54, 80, 30, delegate { uint v = G.PlayerVehicle(); if (v != 0) { G.Boost(v, 0.35f); Log("已助推"); } });
@@ -66,7 +67,7 @@ namespace VCMod
             Lbl(g1, "速度", 220, 166, 40);
             NumericUpDown cs = Num(g1, 262, 162, 60, 0.05m, 1.0m, 0.35m, 2);
             Btn(g1, "应用", 330, 161, 60, 26, delegate { Feat.CruiseSpeed = (float)cs.Value; Log("巡航速度 = " + cs.Value); });
-            Lbl(g1, "载具删除走 CWorld::Remove（虚表），不会留下碰撞。", 12, 196, 440);
+            Lbl(g1, "删除载具走游戏的世界移除接口（CWorld::Remove），不会留下碰撞。", 12, 196, 440);
 
             GroupBox g2 = Group(t, "载具强化", 8, 242, 470, 300);
             Cb(g2, "载具无敌（锁血 + 每次清损伤）", 12, 24, 260, delegate(bool on) { Feat.CarGod = on; Log("载具无敌 " + (on ? "开" : "关")); });
@@ -79,7 +80,7 @@ namespace VCMod
             Cb(g2, "压死触到的行人", 12, 206, 200, delegate(bool on) { Feat.CarKillPeds = on; });
             Cb(g2, "自动翻正（翻车后自动扳正）", 240, 24, 220, delegate(bool on) { Feat.AutoFlip = on; });
             Cb(g2, "自动锁车门", 240, 50, 180, delegate(bool on) { Feat.AutoLockDoors = on; });
-            Cb(g2, "永不摔下摩托（改 KnockOffRider → ret）", 240, 76, 280, delegate(bool on)
+            Cb(g2, "永不摔下摩托（改摩托摔人函数入口）", 240, 76, 280, delegate(bool on)
             {
                 G.SetNeverFallOffBike(on);
                 Feat.CarNeverFallOffBike = on;
@@ -89,7 +90,7 @@ namespace VCMod
             Lbl(g2, "其他强化都是实体标志/血量/质量的内存写入。", 12, 262, 440);
 
             GroupBox g3 = Group(t, "刷车", 486, 8, 470, 348);
-            cmbVehKind = Combo(g3, 12, 24, 110, new object[] { "全部", "car", "bike", "boat", "heli", "plane", "bmx", "train" }, 0);
+            cmbVehKind = Combo(g3, 12, 24, 110, new object[] { "全部", "汽车", "摩托车", "船", "直升机", "飞机", "自行车", "火车" }, 0);
             cmbVehKind.SelectedIndexChanged += delegate { FillVehicleList(); };
             txtSearch = new TextBox();
             txtSearch.SetBounds(130, 24, 180, 24);
@@ -154,7 +155,7 @@ namespace VCMod
             });
 
             GroupBox g2 = Group(t, "刷人", 8, 192, 470, 320);
-            cmbPedKind = Combo(g2, 12, 24, 110, new object[] { "全部", "civmale", "civfemale", "cop", "gang1", "gang2", "gang3", "gang4", "criminal", "special", "prostitute", "emergency", "fireman" }, 0);
+            cmbPedKind = Combo(g2, 12, 24, 110, new object[] { "全部", "平民男", "平民女", "警察", "帮派1", "帮派2", "帮派3", "帮派4", "罪犯", "特殊", "妓女", "急救", "消防员" }, 0);
             cmbPedKind.SelectedIndexChanged += delegate { FillPedList(); };
             txtPedSearch = new TextBox();
             txtPedSearch.SetBounds(130, 24, 160, 24);
@@ -175,9 +176,9 @@ namespace VCMod
             Btn(g3, "让他们互殴", 12, 66, 140, 34, delegate { Log(Feat.Nearby(Feat.NearbyAction.Riot)); });
             Btn(g3, "删除", 160, 66, 100, 34, delegate { Log(Feat.Nearby(Feat.NearbyAction.Delete)); });
             Btn(g3, "招为队友", 268, 66, 100, 34, delegate { Log(Feat.Nearby(Feat.NearbyAction.Recruit)); });
-            Lbl(g3, "实现方式：读 CPool<CPed> 的槽位与标志位枚举活着的行人，", 12, 116, 440);
-            Lbl(g3, "再按句柄（槽位<<8|id）执行脚本指令 0326/04D7/01CB/009B/01DE。", 12, 138, 440);
-            Lbl(g3, "句柄会校验 id，槽位被别人复用后不会误伤。", 12, 160, 440);
+            Lbl(g3, "实现方式：读行人对象池的槽位与标志位（CPool<CPed>）枚举活着的行人，", 12, 116, 440);
+            Lbl(g3, "再按句柄（槽位编号<<8|序号）执行脚本指令 0326/04D7/01CB/009B/01DE。", 12, 138, 440);
+            Lbl(g3, "句柄会校验编号，槽位被别人复用后不会误伤。", 12, 160, 440);
             Lbl(g3, "「删除」只对 40 米内的普通行人生效。", 12, 182, 440);
         }
 
@@ -199,6 +200,9 @@ namespace VCMod
             numClockSpeed = Num(g1, 204, 94, 60, 0.1m, 20m, 1m, 1);
             Btn(g1, "应用", 12, 126, 70, 28, delegate { Feat.ClockSpeed = (float)numClockSpeed.Value; Feat.ClockSpeedOn = true; Log("时钟速度 = " + numClockSpeed.Value); });
             Btn(g1, "还原", 88, 126, 70, 28, delegate { Feat.ClockSpeedOn = false; G.SetClockSpeed(1f); Log("时钟速度还原"); });
+            lblMissionTimer = Lbl(g1, "任务计时器：--", 12, 158, 170);
+            Btn(g1, "+30秒", 186, 154, 48, 24, delegate { Log(Feat.TimerAddSeconds(30)); });
+            Btn(g1, "+1分", 240, 154, 48, 24, delegate { Log(Feat.TimerAddSeconds(60)); });
 
             GroupBox g2 = Group(t, "天气", 316, 8, 300, 190);
             cmbWeather = Combo(g2, 12, 26, 140, WeatherItems(), 0);
@@ -207,8 +211,8 @@ namespace VCMod
                 if (cmbWeather.SelectedIndex == 0) { G.ReleaseWeather(); Log("已解除天气强制"); }
                 else { G.ForceWeather(cmbWeather.SelectedIndex - 1); Log("强制天气 #" + (cmbWeather.SelectedIndex - 1)); }
             });
-            Lbl(g2, "天气编号是游戏内部 ID（0 起，0-25）。", 12, 66, 270);
-            Lbl(g2, "强制后天气会立刻重算（ForceWeatherNow）。", 12, 88, 270);
+            Lbl(g2, "天气编号是游戏内部编号（0 起，0-25）。", 12, 66, 270);
+            Lbl(g2, "强制后天气会立刻重算（调用游戏天气强制接口）。", 12, 88, 270);
 
             GroupBox g3 = Group(t, "全局参数", 8, 206, 620, 200);
             Lbl(g3, "游戏速度", 12, 26, 70);
@@ -237,8 +241,8 @@ namespace VCMod
             Lbl(g4, "你自己和你开的车会被跳过。", 12, 186, 300);
 
             GroupBox g6 = Group(t, "界面", 8, 416, 620, 170);
-            Cb(g6, "隐藏 HUD（血条/雷达/武器/金钱/时钟全隐藏）", 12, 24, 420, delegate(bool on) { Feat.HideHud = on; Log("隐藏 HUD " + (on ? "开" : "关")); });
-            Lbl(g6, "直接写 CHud::m_Wants_To_Draw_Hud（0xA10B45）= 0，关掉写回 1。", 12, 54, 590);
+            Cb(g6, "隐藏界面（血条/雷达/武器/金钱/时钟全隐藏）", 12, 24, 420, delegate(bool on) { Feat.HideHud = on; Log("隐藏界面 " + (on ? "开" : "关")); });
+            Lbl(g6, "直接写界面绘制开关（CHud::m_Wants_To_Draw_Hud，0xA10B45）= 0，关掉写回 1。", 12, 54, 590);
             Lbl(g6, "过场/任务脚本可能把它改回 1，周期任务会每 20ms 再按回去。", 12, 76, 590);
             Cb(g6, "自由相机（WASD 平移，空格/Shift 升降，鼠标转视角）", 12, 100, 480, delegate(bool on)
             {
@@ -246,9 +250,9 @@ namespace VCMod
                 if (!on) Feat.EndFreeCam();
                 Log("自由相机 " + (on ? "开" : "关"));
             });
-            Lbl(g6, "SCM 015F 固定相机 + 0160 指向；关掉时发 0164 jumpcut 交还游戏相机。", 12, 130, 590);
+            Lbl(g6, "脚本指令 015F 固定相机 + 0160 指向；关掉时发 0164 跳切指令交还游戏相机。", 12, 130, 590);
 
-            GroupBox g5 = Group(t, "统计（CStats 直写）", 636, 416, 320, 130);
+            GroupBox g5 = Group(t, "统计（直接写游戏统计表）", 636, 416, 320, 130);
             Lbl(g5, "杀人", 12, 24, 50);
             NumericUpDown nk = Num(g5, 66, 22, 100, 0, 999999, (decimal)G.GetStat(G.STAT_PEOPLE_KILLED), 0);
             Btn(g5, "写", 176, 21, 50, 26, delegate { G.SetStat(G.STAT_PEOPLE_KILLED, (int)nk.Value); Log("统计 杀人 = " + nk.Value); });
@@ -290,7 +294,7 @@ namespace VCMod
             cbPrecise = Cb(g1, "精确传送（先载入碰撞与场景）", 12, 60, 280, null);
             Btn(g1, "读取当前位置", 12, 90, 120, 30, delegate { ReadPosToBoxes(); });
             Btn(g1, "传送", 140, 90, 100, 30, delegate { DoTeleport(); });
-            Lbl(g1, "精确传送会调用 CColStore + LoadSceneCollision 再落地，", 12, 132, 440);
+            Lbl(g1, "精确传送会先载入碰撞与场景（调用游戏的碰撞载入接口）再落地，", 12, 132, 440);
             Lbl(g1, "普通传送只写坐标（快，但可能落进未加载区域）。", 12, 154, 440);
 
             GroupBox g2 = Group(t, "雷达点（游戏内任务/商店/图标）", 486, 8, 470, 290);
@@ -306,7 +310,7 @@ namespace VCMod
                 if (lstBlips.Items.Count > 0) { lstBlips.SelectedIndex = 0; TeleportToBlip(); }
                 else Log("没有可用的雷达点");
             });
-            Btn(g2, "传送到地图标记（waypoint）", 12, 232, 210, 30, delegate
+            Btn(g2, "传送到地图标记", 12, 232, 210, 30, delegate
             {
                 float wx, wy, wz;
                 if (!G.GetCoordBlip(out wx, out wy, out wz)) { Log("没有坐标类雷达点"); return; }
@@ -471,11 +475,11 @@ namespace VCMod
                 "F7    传送到第一个雷达点（任务标记）\r\n" +
                 "F8    点燃附近 40 米的行人\r\n" +
                 "F9    飞行模式 开/关\r\n" +
-                "F10   冻结时间 开/关\r\n" +
+                "F10   冻结任务计时器 开/关（= 世界页的「冻结任务计时器」）\r\n" +
                 "F11   刷保镖（用「行人」页选的模型与数量）\r\n" +
                 "F12   一键关闭所有持续型功能\r\n\r\n" +
                 "Ctrl+F1   空中刹车 / 悬停 开/关（按住空格往空中钉住）\r\n" +
-                "Ctrl+F2   NOS 加速 开/关（按住 Shift 补推力）\r\n" +
+                "Ctrl+F2   氮气加速 开/关（按住 Shift 补推力）\r\n" +
                 "Ctrl+F3   超级跳 开/关\r\n" +
                 "Ctrl+F4   聚拢所有武器拾取物\r\n" +
                 "Ctrl+F5   聚拢所有隐藏包裹\r\n" +
@@ -484,7 +488,7 @@ namespace VCMod
                 "  小键盘 8 / 2   前进 / 后退\r\n" +
                 "  小键盘 4 / 6   左移 / 右移\r\n" +
                 "  小键盘 9 / 3   上升 / 下降\r\n\r\n" +
-                "说明：热键用低级键盘钩子（WH_KEYBOARD_LL）捕获，不占用系统热键注册表，\r\n" +
+                "说明：热键用底层键盘钩子捕获，不占用系统热键注册表，\r\n" +
                 "F12 / Ctrl+F5 这类被系统或其它进程占用的按键也能正常触发；\r\n" +
                 "默认不启用，需要时在顶部勾选，避免 F1/F2 这类键和游戏内功能撞车。\r\n" +
                 "所有热键对应的功能在其它页签都有按钮，不依赖热键也能全部操作。\r\n";

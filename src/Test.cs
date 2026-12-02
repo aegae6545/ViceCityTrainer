@@ -1,5 +1,6 @@
 ﻿// Test.cs - headless check of the memory layer (32-bit console)
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -28,6 +29,95 @@ namespace VCMod
             Console.WriteLine("ATTACHED pid=" + p.Pid + " base=0x400000 ok");
 
             if (args.Length > 0 && args[0] == "probe") { Probe(); return; }
+
+            // wepinfo [from to] —— 打印静态 CWeaponInfo 表（type/slot/model/model2/clipMax）
+            if (args.Length > 0 && args[0] == "wepinfo")
+            {
+                int f0 = args.Length > 1 ? int.Parse(args[1]) : 0;
+                int t0 = args.Length > 2 ? int.Parse(args[2]) : 37;
+                for (int t = f0; t <= t0; t++)
+                {
+                    uint inf = (uint)(G.WEAPON_INFO + t * G.WINFO_SIZE);
+                    Console.WriteLine("T" + t
+                        + " slot=" + p.ReadInt32((uint)(inf + G.WINFO_SLOT))
+                        + " model=" + p.ReadInt32((uint)(inf + G.WINFO_MODEL))
+                        + " model2=" + p.ReadInt32((uint)(inf + G.WINFO_MODEL2))
+                        + " clipMax=" + p.ReadInt32((uint)(inf + G.WINFO_CLIP)));
+                }
+                return;
+            }
+
+            // wepdump —— 武器槽 + 每把枪对应模型与 streaming 状态
+            if (args.Length > 0 && args[0] == "wepdump")
+            {
+                uint me = G.PlayerPed();
+                if (me == 0) { Console.WriteLine("NO-PED"); return; }
+                Console.WriteLine("PED=0x" + me.ToString("X")
+                    + " SEL=" + (int)p.ReadByte((uint)(me + G.PED_SELECTED))
+                    + " CURMODEL=" + p.ReadInt32((uint)(me + G.PED_WEAPON_MODEL))
+                    + " INVEH=" + (int)p.ReadByte((uint)(me + G.PED_IN_VEHICLE))
+                    + " HP=" + p.ReadFloat((uint)(me + G.PED_HEALTH)));
+                for (int i = 0; i < G.WEAPON_SLOTS; i++)
+                {
+                    uint w = (uint)(me + G.PED_WEAPONS + i * G.WEAPON_SIZE);
+                    int type = p.ReadInt32(w + G.WEAP_TYPE);
+                    if (type <= 0) { Console.WriteLine("SLOT" + i + " empty"); continue; }
+                    uint inf = (uint)(G.WEAPON_INFO + type * G.WINFO_SIZE);
+                    int model = p.ReadInt32((uint)(inf + G.WINFO_MODEL));
+                    int model2 = p.ReadInt32((uint)(inf + G.WINFO_MODEL2));
+                    int st = model < 0 ? -1 : (int)p.ReadByte((uint)(G.STREAM_INFO + model * 20));
+                    int st2 = model2 < 0 ? -1 : (int)p.ReadByte((uint)(G.STREAM_INFO + model2 * 20));
+                    Console.WriteLine("SLOT" + i + " type=" + type
+                        + " state=" + p.ReadInt32(w + 4)
+                        + " clip=" + p.ReadInt32(w + G.WEAP_CLIP)
+                        + " total=" + p.ReadInt32(w + G.WEAP_TOTAL)
+                        + " infoSlot=" + p.ReadInt32((uint)(inf + G.WINFO_SLOT))
+                        + " model=" + model + " stream=" + st
+                        + " model2=" + model2 + " stream2=" + st2);
+                }
+                return;
+            }
+
+            // wepgive <type> [ammo] —— 走和 UI 按钮同一条 GiveWeapon
+            if (args.Length >= 2 && args[0] == "wepgive")
+            {
+                int t = int.Parse(args[1]);
+                int am = args.Length > 2 ? int.Parse(args[2]) : 9999;
+                G.GiveWeapon(t, am);
+                Console.WriteLine("give type=" + t + " ammo=" + am + " ped=0x" + G.PlayerPed().ToString("X"));
+                return;
+            }
+
+            // wepclear —— 清空武器槽（UI 的「清空所有武器」同一实现）
+            if (args.Length > 0 && args[0] == "wepclear")
+            {
+                G.RemoveAllWeapons();
+                Console.WriteLine("cleared");
+                return;
+            }
+
+            // wepreload —— 给所有已持有武器请求模型并 LoadAll（验证 streaming 是不是空白图标的原因）
+            if (args.Length > 0 && args[0] == "wepreload")
+            {
+                uint me = G.PlayerPed();
+                if (me == 0) { Console.WriteLine("NO-PED"); return; }
+                System.Collections.Generic.List<int> models = new System.Collections.Generic.List<int>();
+                for (int i = 0; i < G.WEAPON_SLOTS; i++)
+                {
+                    uint w = (uint)(me + G.PED_WEAPONS + i * G.WEAPON_SIZE);
+                    int type = p.ReadInt32(w + G.WEAP_TYPE);
+                    if (type <= 0) continue;
+                    uint inf = (uint)(G.WEAPON_INFO + type * G.WINFO_SIZE);
+                    int m1 = p.ReadInt32((uint)(inf + G.WINFO_MODEL));
+                    int m2 = p.ReadInt32((uint)(inf + G.WINFO_MODEL2));
+                    if (m1 >= 0) models.Add(m1);
+                    if (m2 >= 0) models.Add(m2);
+                }
+                bool ok = G.EnsureModels(models.ToArray());
+                Console.WriteLine("preload n=" + models.Count + " ok=" + ok);
+                foreach (int m in models) Console.WriteLine("  model=" + m + " stream=" + p.ReadByte((uint)(G.STREAM_INFO + m * 20)));
+                return;
+            }
 
             // setpos <x> <y> <z> —— 直接写玩家坐标（测试把玩家挪出车外）
             if (args.Length >= 4 && args[0] == "setpos")
@@ -415,6 +505,106 @@ namespace VCMod
                 for (int i = 0; i < 10; i++) { Feat.Tick(); System.Threading.Thread.Sleep(20); }
                 byte b2 = G.P.ReadByte(fl);
                 Console.WriteLine("timerfreeze=" + args[1] + "  write=" + w + "  " + b0 + " -> " + b1 + " (after ticks " + b2 + ")  display=" + disp + "  addr=0x" + fl.ToString("X"));
+            }
+            if (args.Length > 0 && args[0] == "missions")
+            {
+                int done = 0;
+                foreach (MissionDef m in Mission.All)
+                {
+                    bool d = Mission.IsCompleted(m);
+                    if (d) done++;
+                    Console.WriteLine((d ? "[x] " : "[ ] ") + m.Name + "  script=" + m.Script + "  idx=" + m.Index +
+                        "  g=" + m.GlobalOff + " -> " + Mission.ReadGlobal(m.GlobalOff));
+                }
+                Console.WriteLine("missions total=" + Mission.All.Length + " completed=" + done);
+            }
+            if (args.Length >= 2 && args[0] == "missiondone")
+            {
+                int idx = int.Parse(args[1]);
+                bool on = args.Length < 3 || args[2] != "0";
+                if (idx < 0 || idx >= Mission.All.Length) Console.WriteLine("bad idx 0.." + (Mission.All.Length - 1));
+                else
+                {
+                    MissionDef m = Mission.All[idx];
+                    int before = Mission.ReadGlobal(m.GlobalOff);
+                    Mission.SetCompleted(m, on);
+                    int after = Mission.ReadGlobal(m.GlobalOff);
+                    Console.WriteLine("missiondone " + m.Name + " g" + m.GlobalOff + "  " + before + " -> " + after);
+                }
+            }
+            if (args.Length > 0 && args[0] == "threads")
+            {
+                List<ScriptThreadInfo> ts = Mission.GetThreads();
+                foreach (ScriptThreadInfo th in ts)
+                    Console.WriteLine(th.ToString() + "  locals=" + string.Join(",", Array.ConvertAll(th.Locals, x => x.ToString())));
+                Console.WriteLine("threads=" + ts.Count);
+            }
+            if (args.Length >= 2 && args[0] == "getglobal")
+            {
+                int off = Convert.ToInt32(args[1], 16);
+                Console.WriteLine("global 0x" + off.ToString("X") + " = " + Mission.ReadGlobal(off) + " (float " + G.P.ReadFloat((uint)(Mission.SCRIPT_SPACE + off)) + ")");
+            }
+            if (args.Length >= 3 && args[0] == "setglobal")
+            {
+                int off = Convert.ToInt32(args[1], 16);
+                int v = int.Parse(args[2]);
+                Mission.WriteGlobal(off, v);
+                Console.WriteLine("global 0x" + off.ToString("X") + " <- " + v + " (readback " + Mission.ReadGlobal(off) + ")");
+            }
+            if (args.Length > 0 && args[0] == "timerinfo")
+            {
+                TimerInfo ti = Mission.ReadTimer();
+                Console.WriteLine("timer: " + ti);
+                Console.WriteLine(string.Format("raw slot={0} var=0x{1:X} ms={2} text='{3}' dir={4} frozen={5}",
+                    ti.Slot, ti.VarOff, ti.Ms, ti.Text, ti.Direction, Mission.FreezeFlag));
+            }
+            if (args.Length > 0 && args[0] == "timerflag") Console.WriteLine("frozen=" + Mission.FreezeFlag + " display=" + G.P.ReadByte(Mission.TIMER_BASE + (uint)Mission.TIMER_DISPLAY));
+            if (args.Length >= 2 && args[0] == "timermake")
+            {
+                int ms = int.Parse(args[1]);
+                byte[] txt = System.Text.Encoding.ASCII.GetBytes("VCTEST\0");
+                Mission.WriteGlobal(0x7F00, ms);
+                G.P.WriteUInt32(Mission.TIMER_BASE, 0x7F00);
+                G.P.WriteByte(Mission.TIMER_BASE + 0x38, 0);
+                G.P.WriteByte(Mission.TIMER_BASE + 0x39, 1);
+                G.P.WriteByte(Mission.TIMER_BASE + 0x3A, 0);
+                G.P.WriteBytes(Mission.TIMER_BASE + 4, txt);
+                Console.WriteLine("timermake " + ms + " -> " + Mission.ReadTimer());
+            }
+            if (args.Length > 0 && args[0] == "timerclear")
+            {
+                G.P.WriteUInt32(Mission.TIMER_BASE, 0);
+                G.P.WriteByte(Mission.TIMER_BASE + 0xF0, 0);
+                G.P.WriteByte(Mission.TIMER_BASE + 0xF1, 0);
+                Console.WriteLine("timerclear");
+            }
+            if (args.Length >= 2 && args[0] == "timerhold")
+            {
+                int sec = int.Parse(args[1]);
+                bool was = Feat.FreezeTimer;
+                Feat.FreezeTimer = true;
+                for (int i = 0; i < 10; i++) { Feat.Tick(); System.Threading.Thread.Sleep(20); }   // 抓取当前值
+                TimerInfo t1 = Mission.ReadTimer();
+                if (!t1.Active) Console.WriteLine("timerhold: 当前没有活动计时器");
+                else
+                {
+                    Feat.TimerSetSeconds(sec);
+                    for (int i = 0; i < 10; i++) { Feat.Tick(); System.Threading.Thread.Sleep(20); }
+                    TimerInfo t2 = Mission.ReadTimer();
+                    System.Threading.Thread.Sleep(800);
+                    for (int i = 0; i < 10; i++) { Feat.Tick(); System.Threading.Thread.Sleep(20); }
+                    TimerInfo t3 = Mission.ReadTimer();
+                    bool alive = false;
+                    try { alive = !System.Diagnostics.Process.GetProcessById(G.P.Pid).HasExited; } catch { }
+                    Console.WriteLine("timerhold sec=" + sec + "  after_set=" + t2.Ms + "  after_wait=" + t3.Ms +
+                        "  frozen=" + Mission.FreezeFlag + "  slot=" + t3.Slot + "  alive=" + alive);
+                }
+                Feat.FreezeTimer = was;
+            }
+            if (args.Length >= 2 && args[0] == "timeradd")
+            {
+                Console.WriteLine(Feat.TimerAddSeconds(int.Parse(args[1])));
+                Console.WriteLine("timer: " + Mission.ReadTimer());
             }
             if (args.Length > 0 && args[0] == "blipsdump")
             {

@@ -62,6 +62,16 @@ namespace VCMod
         public const int PED_WANTED = 0x5F4, WANTED_LEVEL = 0x20;
         public const int PED_WEAPONS = 0x408, WEAPON_SIZE = 0x18, WEAPON_SLOTS = 10;
         public const int WEAP_TYPE = 0x0, WEAP_CLIP = 0x8, WEAP_TOTAL = 0xC;
+        public const int PED_SELECTED = 0x504;   // byte: 当前武器槽（GiveWeapon 里与 slot 比对）
+        public const int PED_WEAPON_MODEL = 0x530; // 手上的武器模型号（GiveWeapon 载入后写入）
+
+        // ---- CWeaponInfo 表（data\weapon.dat 载入，静态区 0x782A14，步长 0x64）----
+        public const uint WEAPON_INFO = 0x782A14;
+        public const int WINFO_SIZE = 0x64;
+        public const int WINFO_CLIP = 0x10;      // 弹夹容量
+        public const int WINFO_MODEL = 0x54;     // 主模型号
+        public const int WINFO_MODEL2 = 0x58;    // 第二模型号（-1 表示无）
+        public const int WINFO_SLOT = 0x60;      // 武器槽（与 ped+0x408+i*0x18 的 i 对应）
         public const int PED_STATE = 0x244, PED_DIE = 54, PED_DEAD = 55;
         public const int PED_MY_VEHICLE = 0x3A8, PED_IN_VEHICLE = 0x3AC;
         public const int PHYS_MOVE = 0x70;   // CPhysical::m_vecMoveSpeed
@@ -193,10 +203,40 @@ namespace VCMod
         }
 
         // ---- weapons ---------------------------------------------------------
-        public static void GiveWeapon(int type, int ammo)
+        // CPed::GiveWeapon（0x4FFA30）只往槽里写类型/弹夹/总量，并给模型信息 AddRef，
+        // 不会替你把武器模型请求进 streaming。模型不在内存里时，HUD 右上角图标是空白，
+        // 手上也没有枪模、开不了火（实测：给予后 CStreaming 状态全是 0；原生作弊码是 1）。
+        // 所以给完必须自己 RequestModel + LoadAllRequestedModels。
+        public static int PreloadWeaponModels()
         {
             uint ped = PlayerPed();
-            if (ped != 0) P.Call(F_GIVE_WEAPON, ped, type, ammo, 0);
+            if (ped == 0) return 0;
+            List<int> models = new List<int>();
+            for (int i = 0; i < WEAPON_SLOTS; i++)
+            {
+                uint w = (uint)(ped + PED_WEAPONS + i * WEAPON_SIZE);
+                int type = P.ReadInt32(w + WEAP_TYPE);
+                if (type <= 0) continue;
+                uint info = WEAPON_INFO + (uint)type * WINFO_SIZE;
+                int m1 = P.ReadInt32(info + WINFO_MODEL);
+                int m2 = P.ReadInt32(info + WINFO_MODEL2);
+                if (m1 >= 0) models.Add(m1);
+                if (m2 >= 0) models.Add(m2);
+            }
+            if (models.Count == 0) return 0;
+            // 武器模型由 CWeapon::Initialize 自己 AddRef，不会被 streaming 卸载，不用标可删
+            EnsureModels(models.ToArray());
+            return models.Count;
+        }
+
+        public static void GiveWeapon(int type, int ammo) { GiveWeapon(type, ammo, true); }
+
+        public static void GiveWeapon(int type, int ammo, bool preload)
+        {
+            uint ped = PlayerPed();
+            if (ped == 0) return;
+            P.Call(F_GIVE_WEAPON, ped, type, ammo, 0);
+            if (preload) PreloadWeaponModels();
         }
 
         public static int RefillAmmo(int want)
@@ -375,7 +415,7 @@ namespace VCMod
             bool keep = (P.ReadByte(si + 1) & 1) != 0;
             P.Call(F_REQUEST_MODEL, 0, model, 1);
             P.Call(F_LOAD_ALL, 0, 0);
-            if (P.ReadByte(si) != 1) return "模型未能载入（streaming 状态 " + P.ReadByte(si) + "）";
+            if (P.ReadByte(si) != 1) return "模型未能载入（流式加载状态 " + P.ReadByte(si) + "）";
             if (!keep) { P.Call(F_MODEL_DELETABLE, 0, model); P.Call(F_MODEL_TXD_DELETABLE, 0, model); }
 
             // 车型编号：0=汽车 1=船 5=摩托（这三类走直接 new 构造，已验证）；
@@ -424,7 +464,7 @@ namespace VCMod
             P.WriteByte((uint)(veh + ENT_STATUS), (byte)((st & 7) | 0x20));
             P.WriteInt32((uint)(veh + VEH_DOORLOCK), 1);
             P.Call(F_WORLD_ADD, 0, veh);
-            return "已刷出 " + model + " @ " + veh.ToString("X");
+            return "已刷出 " + Data.VehicleLabel(model) + " @ 0x" + veh.ToString("X");
         }
 
         /// <summary>
@@ -453,7 +493,7 @@ namespace VCMod
             if (ModelInfo(model) == 0) return "模型 " + model + " 不存在";
             if (!EnsureModel(model, false)) return "模型未能载入";
             Scm.Init();
-            if (!Scm.Ready) return "SCM 未就绪，无法创建该车型";
+            if (!Scm.Ready) return "脚本系统未就绪，无法创建该车型";
             float x, y, z;
             // 环形找空位（3 圈 × 12 方位，4.5m 内已有车就换位），连续刷车不会叠在同一点
             byte[] pb = P.ReadBytes((uint)(ped + ENT_POS), 12);

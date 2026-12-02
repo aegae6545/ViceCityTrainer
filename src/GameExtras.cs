@@ -590,11 +590,11 @@ namespace VCMod
             switch (s)
             {
                 case 2: return "（地图标记）";
-                case 4: return "（Avery 房产）";
-                case 6: return "（Cortez）";
-                case 7: return "（Diaz）";
+                case 4: return "（艾弗里房产）";
+                case 6: return "（科特斯）";
+                case 7: return "（迪亚兹）";
                 case 12: return "（船厂）";
-                case 13: return "（Malibu 俱乐部）";
+                case 13: return "（马里布俱乐部）";
                 case 14: return "（古巴人）";
                 case 15: return "（电影厂）";
                 case 16: return "（武器店）";
@@ -604,13 +604,13 @@ namespace VCMod
                 case 20: return "（脱衣舞店）";
                 case 21: return "（冰淇淋厂）";
                 case 22: return "（出租车公司）";
-                case 23: return "（Love Fist）";
+                case 23: return "（爱之拳）";
                 case 24: return "（印刷厂）";
                 case 25: return "（房产）";
                 case 26: return "（阳光车行）";
                 case 27: return "（喷漆店）";
                 case 28: return "（T 恤店）";
-                case 29: return "（Tommy）";
+                case 29: return "（汤米）";
                 case 30: return "（电话）";
                 case 31: return "（电台）";
                 default: return "";

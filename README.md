@@ -6,6 +6,34 @@
 
 > 本仓库只包含修改器源码、工具、文档与预编译二进制，**不包含游戏本体、汉化补丁和第三方 MOD 的二进制文件**。运行需要自备 GTA Vice City 1.0 游戏。
 
+## 下载
+
+直接到 [Releases](https://github.com/aegae6545/ViceCityTrainer/releases/latest) 下载：
+
+- `罪恶都市全能修改器.exe` — 主程序（185,344 字节，2026-12-01 构建）
+- `VCTest.exe` — 命令行自检工具（172,544 字节）
+
+也可以在 `bin/` 目录直接取用。运行前请先启动 1.0 版 `gta-vc.exe`。
+
+## 界面
+
+| 无双 | 武器 |
+| --- | --- |
+| <img src="assets/screenshots/01_wushuang.png" width="480"> | <img src="assets/screenshots/02_weapon.png" width="480"> |
+
+| 载具 | 任务 |
+| --- | --- |
+| <img src="assets/screenshots/03_vehicle.png" width="480"> | <img src="assets/screenshots/04_mission.png" width="480"> |
+
+<img src="assets/screenshots/05_about.png" width="480">
+
+## 更新日志
+
+- **2026-12-01**：新增「任务」页——58 项主线/支线任务完成标志读写、运行中脚本线程与 16 个局部条件变量查看/写入、屏幕任务计时器读写与双层冻结（计时器结构 `+0xF1` 标志位 + 数值）；重新构建主程序与 `VCTest.exe`。
+- **2026-11-30**：完成 58 项任务标志、脚本线程、任务计时器的实机验证，记录写入 [说明.md](说明.md) 第八节。
+- **2026-11-28**：FocusGuard 焦点护卫更新——增加 allowlist，Alt+Tab、桌面、修改器窗口不再被强制拉回，QQ/微信/NVIDIA 覆盖层仍会抢回游戏焦点。
+- **2026-11-27**：仓库首次发布（160+ 功能、全量源码与文档）。
+
 ## 功能概览
 
 | 分组 | 内容 |
@@ -17,6 +45,7 @@
 | 载具 | 修车、翻正、无敌、防爆胎、彩虹涂装、重型车、自动翻正、107 辆车生成、车库 |
 | 行人 | 保镖、刷人、点燃/冻结/互殴/删除、招队友 |
 | 世界 | 时间冻结、时钟速度、天气、隐藏 HUD、自由相机、标记传送、地点清单 |
+| 任务 | 58 项任务完成标志、脚本线程/局部变量、任务计时器读写与冻结 |
 | 无双 | NOS 加速、空中刹车、超级跳、聚拢武器/包裹、体型缩放、大头模式、模型替换 |
 | 其它 | 车内鼠标视角、热键总开关（默认关闭）、覆盖层状态显示 |
 
@@ -30,7 +59,7 @@ bin/        预编译二进制：罪恶都市全能修改器.exe、VCTest.exe �
 tools/      辅助源码与脚本（scm_scan.py、cnclick.cs、FocusGuard、PowerShell 测试脚本）
 config/     配置与数据样例（garage.txt、pickups.csv、mousefix.txt 等）
 docs/       实测报告与实测清单
-assets/     图标资源
+assets/     图标与界面截图
 build.ps1   一键编译脚本
 ```
 
@@ -50,12 +79,13 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 2. 运行 `bin\罪恶都市全能修改器.exe`，点「连接游戏」
 3. 热键总开关默认关闭，需要时在「热键」页手动开启；所有热键功能在其它页签都有按钮
 
-`VCTest.exe` 提供 `info / scm / feat / steps / set / hp / veh / raw / find / pickups / pickmap / pickcsv / pickstat / objects / gather / ws / hook / hookstat / hookoff / hookfix / hookmode / cavetest / calltest / hookshot / hooklive / scmtest / stat / pickexport` 等子命令，具体用法见 [说明.md](说明.md)。
+`VCTest.exe` 提供 `info / scm / feat / steps / set / hp / veh / raw / find / pickups / pickmap / pickcsv / pickstat / objects / gather / ws / hook / hookstat / hookoff / hookfix / hookmode / cavetest / calltest / hookshot / hooklive / scmtest / missions / missiondone / threads / timermake / timerhold / timerinfo / timerclear / stat / pickexport` 等子命令，具体用法见 [说明.md](说明.md)。
 
 ## 兼容性与已知限制
 
 - 只对应 1.0 版 `gta-vc.exe`（大小与哈希见 `说明.md`），其它版本地址表不同，功能会失效甚至崩溃
 - 模型替换等功能需要退出游戏再重启才生效
+- 任务「标记完成」写的是任务自带的完成标志；正在进行的任务要先让它结束再改，否则可能出现状态冲突
 - 文档中保留原始本地路径（`D:\桌面\罪恶都市`），按本仓库目录结构对应即可
 
 ## 未包含的第三方内容

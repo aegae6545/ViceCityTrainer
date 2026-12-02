@@ -121,7 +121,7 @@ namespace VCMod
             Handle = Native.OpenProcess(Native.PROCESS_ALL_ACCESS, false, pid);
             if (Handle == IntPtr.Zero)
             {
-                AttachError = "OpenProcess 失败（错误码 " + Marshal.GetLastWin32Error() + "），请以管理员身份运行";
+                AttachError = "打开游戏进程失败（OpenProcess，错误码 " + Marshal.GetLastWin32Error() + "），请以管理员身份运行";
                 return false;
             }
             Process p = Process.GetProcessById(pid);
@@ -136,7 +136,7 @@ namespace VCMod
             _retSlot = Native.VirtualAllocEx(Handle, IntPtr.Zero, 0x100, Native.MEM_COMMIT | Native.MEM_RESERVE, Native.PAGE_EXECUTE_READWRITE);
             if (_code == IntPtr.Zero || _retSlot == IntPtr.Zero)
             {
-                AttachError = "VirtualAllocEx 失败（错误码 " + Marshal.GetLastWin32Error() + "）";
+                AttachError = "申请游戏内存失败（VirtualAllocEx，错误码 " + Marshal.GetLastWin32Error() + "）";
                 Detach();
                 return false;
             }

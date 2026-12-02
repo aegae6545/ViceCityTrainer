@@ -21,7 +21,7 @@ namespace VCMod
         private IntPtr _game;
         private string _text = "";
         private System.Windows.Forms.Timer _t;
-        private readonly Font _font = new Font("Consolas", 9f, FontStyle.Bold);
+        private readonly Font _font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
         private readonly Brush _brush = new SolidBrush(Color.FromArgb(255, 240, 120));
         private readonly Brush _shadow = new SolidBrush(Color.FromArgb(180, 0, 0, 0));
 

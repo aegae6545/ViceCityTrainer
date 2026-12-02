@@ -50,6 +50,7 @@ static class Program
     static int _frameLimitIndex = 4;        // 4 = 60fps（VC 帧档位：1=30 2=40 3=50 4=60 5=75 6=100 7=120 8=144）
     static int _menuNudgeUnused;   // 保留字段位置，避免改配置时惊慌
     static List<string> _block = new List<string>();
+    static List<string> _allow = new List<string>();   // 允许名单：这些进程抢到前台不算「抢占」
     static IntPtr _game = IntPtr.Zero;
     static uint _gamePid = 0;
     static DateTime _lastGameFg = DateTime.MinValue;
@@ -79,6 +80,12 @@ static class Program
                               "startmenuexperiencehost", "textinputhost", "gamebar",
                               "xboxgamebarwidgets", "yourphone", "phoneexperiencehost" };
         _block.AddRange(defaults);
+        // 2026-11-28：允许名单。mode=any 时下列进程拿到前台不再拉回游戏，避免
+        // Alt+Tab 到桌面/任务切换（explorer）、点修改器窗口、切 IDE 时被反复抢回去。
+        string[] allowDefaults = { "explorer", "idle", "gta-vc", "罪恶都市全能修改器",
+                                   "qoder", "trae", "devenv", "code", "pwsh", "powershell",
+                                   "windowsterminal", "cmd" };
+        _allow.AddRange(allowDefaults);
         if (File.Exists(_cfgPath))
         {
             foreach (string raw in File.ReadAllLines(_cfgPath))
@@ -102,6 +109,11 @@ static class Program
                         foreach (string p in v.Split(','))
                             if (p.Trim().Length > 0) _block.Add(p.Trim().ToLowerInvariant());
                         break;
+                    case "allowlist":
+                        _allow.Clear();
+                        foreach (string p in v.Split(','))
+                            if (p.Trim().Length > 0) _allow.Add(p.Trim().ToLowerInvariant());
+                        break;
                 }
             }
         }
@@ -117,7 +129,9 @@ static class Program
                 "; 帧率档位：1=30 2=40 3=50 4=60 5=75 6=100 7=120 8=144，0=不改动\r\n" +
                 "frame_limit_index=4\r\n" +
                 "log=1\r\n" +
-                "; 进程名（小写，不含 .exe），逗号分隔\r\n" +
+                "; 允许名单：抢到前台也不拉回游戏的进程（exe 名，小写，不含 .exe）\r\n" +
+                "allowlist=" + string.Join(",", allowDefaults) + "\r\n" +
+                "; 抢占名单：进程名（小写，不含 .exe），逗号分隔\r\n" +
                 "blocklist=" + string.Join(",", defaults) + "\r\n", Encoding.UTF8);
         }
         if (_logMode == "") _logMode = "1";
@@ -125,10 +139,19 @@ static class Program
 
     static bool Blocked(string procName)
     {
-        if (_mode == "any") return true;
         string p = (procName ?? "").ToLowerInvariant();
+        if (Allowed(p)) return false;                 // 允许名单优先，mode=any 也放行
+        if (_mode == "any") return true;
         foreach (string b in _block)
             if (p == b || p.StartsWith(b)) return true;
+        return false;
+    }
+
+    static bool Allowed(string procName)
+    {
+        string p = (procName ?? "").ToLowerInvariant();
+        foreach (string a in _allow)
+            if (a.Length > 0 && (p == a || p.StartsWith(a))) return true;
         return false;
     }
 
@@ -259,7 +282,9 @@ static class Program
             string proc = ProcOf(hwnd);
             Log("FG_OTHER " + Describe(hwnd));
             bool recent = (DateTime.Now - _lastGameFg).TotalMilliseconds < 2500;
-            if (recent && !IsIconic(_game) && Blocked(proc))
+            if (recent && !IsIconic(_game) && Allowed(proc))
+                Log("SKIP(allow) foreground proc=" + proc);
+            else if (recent && !IsIconic(_game) && Blocked(proc))
                 TryRestore("foreground-steal", hwnd);
         }
         else if (ev == EVENT_SYSTEM_MINIMIZESTART && hwnd == _game)
@@ -267,7 +292,8 @@ static class Program
             IntPtr thief = GetForegroundWindow();
             string proc = ProcOf(thief);
             Log("GAME_MINIMIZED thief={" + Describe(thief) + "}");
-            if (Blocked(proc)) TryRestore("minimize", thief);
+            if (Allowed(proc)) Log("SKIP(allow) minimize proc=" + proc);
+            else if (Blocked(proc)) TryRestore("minimize", thief);
         }
     }
 
@@ -369,7 +395,7 @@ static class Program
         using (new Mutex(true, "GTAVC_FocusGuard_Single", out first))
         {
             if (!first) return;                     // 已有实例在跑，本实例直接退
-            Log("=== guard start mode=" + _mode + " delay=" + _delayMs + " block=[" + string.Join(",", _block.ToArray()) + "] ===");
+            Log("=== guard start mode=" + _mode + " delay=" + _delayMs + " allow=[" + string.Join(",", _allow.ToArray()) + "] block=[" + string.Join(",", _block.ToArray()) + "] ===");
             while (true)
             {
                 Process gameProc = null;

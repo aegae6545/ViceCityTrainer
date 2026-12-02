@@ -360,7 +360,7 @@ namespace VCMod
                 // UI 线程再堵 N×1.1s，按一次热键要等十几秒。这里直接放弃剩余数量。
                 if (h < 0)
                 {
-                    if (hs.Count == 0) return "刷出失败：" + (Scm.LastError.Length > 0 ? Scm.LastError : "CREATE_CHAR 未执行");
+                    if (hs.Count == 0) return "刷出失败：" + (Scm.LastError.Length > 0 ? Scm.LastError : "创建人物指令未执行");
                     break;
                 }
                 uint p = G.PedFromHandle(h);
@@ -397,7 +397,7 @@ namespace VCMod
             byte[] b = G.P.ReadBytes((uint)(me + G.ENT_POS), 12);
             float x = BitConverter.ToSingle(b, 0), y = BitConverter.ToSingle(b, 4), z = BitConverter.ToSingle(b, 8);
             int h = Scm.CreatePed(hostile ? 18 : 21, model, x + 6f, y, z);
-            if (h < 0) return "刷出失败：" + (Scm.LastError.Length > 0 ? Scm.LastError : "CREATE_CHAR 未执行");
+            if (h < 0) return "刷出失败：" + (Scm.LastError.Length > 0 ? Scm.LastError : "创建人物指令未执行");
             uint p = G.PedFromHandle(h);
             if (p == 0) return "刷出失败（行人池已满或模型未载入）";
             if ((int)G.P.ReadInt16((uint)(p + G.ENT_MODEL)) != model)
@@ -448,7 +448,17 @@ namespace VCMod
                             Scm.DeletePed(hh);
                         }
                         break;
-                    case NearbyAction.Recruit: Scm.SetAsLeader(h, meH); break;
+                    case NearbyAction.Recruit:
+                        {
+                            // 玩家句柄在死亡/切场景的瞬间可能是 -1，01DE 带 -1 会让游戏解引用空指针
+                            // （13:07:52「解散保镖」实测 0xC0000005，整个进程停在 Unhandled Exception）。
+                            if (meH <= 0) continue;
+                            int hh = G.PedHandle(list[i]);
+                            if (hh <= 0 || G.PedFromHandle(hh) != list[i]) continue;
+                            if (G.P.ReadFloat((uint)(list[i] + G.PED_HEALTH)) <= 0f) continue;
+                            Scm.SetAsLeader(hh, meH);
+                        }
+                        break;
                 }
                 n++;
                 // 脚本 VM 停住（读盘/切场景/暂停）时后面每一条命令都要白等 1s 以上的超时，
