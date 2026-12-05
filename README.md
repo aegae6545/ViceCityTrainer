@@ -10,8 +10,8 @@
 
 直接到 [Releases](https://github.com/aegae6545/ViceCityTrainer/releases/latest) 下载：
 
-- `ViceCityTrainer.exe` — 主程序（界面标题为「罪恶都市 · 全能修改器」，185,344 字节，2026-12-01 构建）
-- `VCTest.exe` — 命令行自检工具（172,544 字节）
+- `ViceCityTrainer.exe` — 主程序（界面标题为「罪恶都市 · 全能修改器」，217,088 字节，2026-12-04 构建）
+- `VCTest.exe` — 命令行自检工具（205,312 字节）
 
 也可以在 `bin/` 目录直接取用。运行前请先启动 1.0 版 `gta-vc.exe`。
 
@@ -29,6 +29,7 @@
 
 ## 更新日志
 
+- **2026-12-04**：同步 2026-12-03 版源码、文档与重新构建的二进制——任务页补全到 93 项（51 个剧情任务 + 15 个资产购买 + 杂项），新增「当前进行中任务」实时检测与「触发当前任务完成」；「满槽武器」改为「随机满槽（10 种）」，修复起爆器锁切枪；「聚拢武器/包裹」改为 `CWorld::Remove` → 改坐标 → `CWorld::Add`，修复物件不可见但能捡；新增 `src/MissionData.cs`，重建主程序与 `VCTest.exe`。
 - **2026-12-01**：新增「任务」页——58 项主线/支线任务完成标志读写、运行中脚本线程与 16 个局部条件变量查看/写入、屏幕任务计时器读写与双层冻结（计时器结构 `+0xF1` 标志位 + 数值）；重新构建主程序与 `VCTest.exe`。
 - **2026-11-30**：完成 58 项任务标志、脚本线程、任务计时器的实机验证，记录写入 [说明.md](说明.md) 第八节。
 - **2026-11-28**：FocusGuard 焦点护卫更新——增加 allowlist，Alt+Tab、桌面、修改器窗口不再被强制拉回，QQ/微信/NVIDIA 覆盖层仍会抢回游戏焦点。
@@ -41,11 +42,11 @@
 | 玩家 | 生命/护甲/金钱/通缉读写与锁定、无敌、防弹防火防爆、隐形、无限体力、快速换弹 |
 | 移动 | 飞行模式（WASD + 空格/Shift）、超级速度、水上行走、冻结位置、FOV |
 | 战斗 | 自动瞄准、子弹时间、连发、无限弹药、伤害倍率、爆炸/燃烧/穿墙/一枪炸车子弹 |
-| 武器 | 三套原生武器套装、33 种武器单给/全给、弹药补满 |
+| 武器 | 三套原生武器套装、33 种武器单给、随机满槽（10 种）、弹药补满 |
 | 载具 | 修车、翻正、无敌、防爆胎、彩虹涂装、重型车、自动翻正、107 辆车生成、车库 |
 | 行人 | 保镖、刷人、点燃/冻结/互殴/删除、招队友 |
 | 世界 | 时间冻结、时钟速度、天气、隐藏 HUD、自由相机、标记传送、地点清单 |
-| 任务 | 58 项任务完成标志、脚本线程/局部变量、任务计时器读写与冻结 |
+| 任务 | 93 项任务完成标志、当前任务实时检测与触发完成、脚本线程/局部变量、任务计时器读写与冻结 |
 | 无双 | NOS 加速、空中刹车、超级跳、聚拢武器/包裹、体型缩放、大头模式、模型替换 |
 | 其它 | 车内鼠标视角、热键总开关（默认关闭）、覆盖层状态显示 |
 
@@ -79,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 2. 运行 `bin\罪恶都市全能修改器.exe`，点「连接游戏」
 3. 热键总开关默认关闭，需要时在「热键」页手动开启；所有热键功能在其它页签都有按钮
 
-`VCTest.exe` 提供 `info / scm / feat / steps / set / hp / veh / raw / find / pickups / pickmap / pickcsv / pickstat / objects / gather / ws / hook / hookstat / hookoff / hookfix / hookmode / cavetest / calltest / hookshot / hooklive / scmtest / missions / missiondone / threads / timermake / timerhold / timerinfo / timerclear / stat / pickexport` 等子命令，具体用法见 [说明.md](说明.md)。
+`VCTest.exe` 提供 `info / scm / feat / steps / set / hp / veh / raw / find / pickups / pickmap / pickcsv / pickstat / objects / gather / ws / hook / hookstat / hookoff / hookfix / hookmode / cavetest / calltest / hookshot / hooklive / scmtest / missions / missiondone / missionstates / curtask / forcecomplete / threads / timermake / timerhold / timerinfo / timerclear / stat / pickexport` 等子命令，具体用法见 [说明.md](说明.md)。
 
 ## 兼容性与已知限制
 

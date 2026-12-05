@@ -16,6 +16,7 @@ namespace VCMod
         public const uint CPICKUPS = 0x945D30;
         public const int PICKUP_STRIDE = 0x34, PICKUP_SLOTS = 336;
         public const int PK_POS = 0x00, PK_OBJECT = 0x10, PK_MODEL = 0x22, PK_TYPE = 0x2E;
+        public const int PK_REMOVED = 0x2F;      // bRemoved：+0x2E 是 uint16 时这一位会把已移除的槽读成 256
         public const int PK_TYPE_WEAPON = 15, PK_TYPE_PACKAGE = 6;
         public const int PK_MODEL_PACKAGE = 410;
         public const int PK_WEAPON_MODEL_MIN = 259, PK_WEAPON_MODEL_MAX = 294;
@@ -58,8 +59,9 @@ namespace VCMod
                 p.Z = BitConverter.ToSingle(b, PK_POS + 8);
                 p.Object = BitConverter.ToUInt32(b, PK_OBJECT);
                 p.Model = BitConverter.ToUInt16(b, PK_MODEL);
-                p.Type = BitConverter.ToUInt16(b, PK_TYPE);
-                if (p.Type == 0) continue;
+                p.Type = b[PK_TYPE];
+                bool removed = b[PK_REMOVED] != 0;
+                if (p.Type == 0 || removed) continue;
                 if (p.Object < 0x10000 || p.Object > 0xBFFFFFFF) p.Object = 0;
                 list.Add(p);
             }
@@ -71,6 +73,17 @@ namespace VCMod
         {
             float dx = ax - bx, dy = ay - by, dz = az - bz;
             return (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        /// <summary>把实体真正“挪”到新坐标：CWorld::Remove 摘出扇区链表 → 改写矩阵位置 → CWorld::Add 重新登记。
+        /// 只改 +0x34 里的坐标而不摘链表的话，渲染用的扇区链表还指着旧位置，物件就地“透明”了（拾取逻辑读拾取物表，所以能捡）。</summary>
+        private static void MoveEntity(uint e, float x, float y, float z)
+        {
+            if (e == 0) return;
+            P.Call(F_WORLD_REMOVE, 0, e);
+            P.WriteVector((uint)(e + ENT_POS), x, y, z);
+            P.WriteVector((uint)(e + PHYS_MOVE), 0f, 0f, 0f);
+            P.Call(F_WORLD_ADD, 0, e);
         }
 
         public static int CountPickups(int kind)
@@ -121,11 +134,7 @@ namespace VCMod
                 float z = pz + 0.7f;
                 uint e = (uint)(CPICKUPS + p.Index * PICKUP_STRIDE);
                 P.WriteVector((uint)(e + PK_POS), x, y, z);
-                if (p.Object != 0)
-                {
-                    P.WriteVector((uint)(p.Object + ENT_POS), x, y, z);
-                    P.WriteVector((uint)(p.Object + PHYS_MOVE), 0f, 0f, 0f);
-                }
+                MoveEntity(p.Object, x, y, z);
                 moved++;
                 idx++;
                 if (chkIndex < 0) { chkIndex = p.Index; chkAddr = e; chkX = x; chkY = y; chkZ = z; }
@@ -334,11 +343,7 @@ namespace VCMod
                 float pz = z + 0.35f;
                 uint e = (uint)(CPICKUPS + p.Index * PICKUP_STRIDE);
                 P.WriteVector((uint)(e + PK_POS), px, py, pz);
-                if (p.Object != 0)
-                {
-                    P.WriteVector((uint)(p.Object + ENT_POS), px, py, pz);
-                    P.WriteVector((uint)(p.Object + PHYS_MOVE), 0f, 0f, 0f);
-                }
+                MoveEntity(p.Object, px, py, pz);
                 moved++;
             }
             // 不够才补建（正常世界走不到这里，留作兜底）

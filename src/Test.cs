@@ -96,7 +96,63 @@ namespace VCMod
                 return;
             }
 
-            // wepreload —— 给所有已持有武器请求模型并 LoadAll（验证 streaming 是不是空白图标的原因）
+            // wepsel <type> —— 走引擎 SetCurrentWeapon(eWeaponType)（0x4FF8E0）选枪
+            if (args.Length >= 2 && args[0] == "wepsel")
+            {
+                uint me = G.PlayerPed();
+                int t = int.Parse(args[1]);
+                p.Call(0x4FF8E0, me, t);
+                Thread.Sleep(300);
+                Console.WriteLine("select type=" + t + " SEL=" + (int)p.ReadByte((uint)(me + G.PED_SELECTED))
+                    + " CURMODEL=" + p.ReadInt32((uint)(me + G.PED_WEAPON_MODEL)));
+                return;
+            }
+
+            // swtest [n] —— 真机切换测试：恢复游戏 → 发 n 次滚轮 → 每次读 SEL
+            if (args.Length > 0 && args[0] == "swtest")
+            {
+                int n = args.Length > 1 ? int.Parse(args[1]) : 3;
+                bool ok = G.ResumeGame(4000);
+                Console.WriteLine("resume=" + ok + " focused=" + G.GameFocused());
+                uint me = G.PlayerPed();
+                IntPtr h = G.P.MainWindow;
+                for (int i = 0; i < n; i++)
+                {
+                    Console.WriteLine("  before SEL=" + (int)p.ReadByte((uint)(me + G.PED_SELECTED))
+                        + " CURMODEL=" + p.ReadInt32((uint)(me + G.PED_WEAPON_MODEL)));
+                    mouse_event(0x0800, 0, 0, 0xFFFFFF88, IntPtr.Zero);   // wheel down (-120)
+                    Thread.Sleep(500);
+                    Console.WriteLine("  after  SEL=" + (int)p.ReadByte((uint)(me + G.PED_SELECTED))
+                        + " CURMODEL=" + p.ReadInt32((uint)(me + G.PED_WEAPON_MODEL)));
+                }
+                return;
+            }
+
+            // clicktest [n] —— 恢复游戏后左键开火 n 次，每次前后读 SEL/CURMODEL（验遥控手雷）
+            if (args.Length > 0 && args[0] == "clicktest")
+            {
+                int n = args.Length > 1 ? int.Parse(args[1]) : 1;
+                bool ok = G.ResumeGame(4000);
+                Console.WriteLine("resume=" + ok + " focused=" + G.GameFocused());
+                uint me = G.PlayerPed();
+                for (int i = 0; i < n; i++)
+                {
+                    Console.WriteLine("  before SEL=" + (int)p.ReadByte((uint)(me + G.PED_SELECTED))
+                        + " CURMODEL=" + p.ReadInt32((uint)(me + G.PED_WEAPON_MODEL))
+                        + " s9type=" + p.ReadInt32((uint)(me + G.PED_WEAPONS + 9 * G.WEAPON_SIZE))
+                        + " s9total=" + p.ReadInt32((uint)(me + G.PED_WEAPONS + 9 * G.WEAPON_SIZE + G.WEAP_TOTAL)));
+                    mouse_event(0x0002, 0, 0, 0, IntPtr.Zero);
+                    Thread.Sleep(90);
+                    mouse_event(0x0004, 0, 0, 0, IntPtr.Zero);
+                    Thread.Sleep(600);
+                    Console.WriteLine("  after  SEL=" + (int)p.ReadByte((uint)(me + G.PED_SELECTED))
+                        + " CURMODEL=" + p.ReadInt32((uint)(me + G.PED_WEAPON_MODEL))
+                        + " s9type=" + p.ReadInt32((uint)(me + G.PED_WEAPONS + 9 * G.WEAPON_SIZE))
+                        + " s9total=" + p.ReadInt32((uint)(me + G.PED_WEAPONS + 9 * G.WEAPON_SIZE + G.WEAP_TOTAL)));
+                }
+                return;
+            }
+
             if (args.Length > 0 && args[0] == "wepreload")
             {
                 uint me = G.PlayerPed();
@@ -538,6 +594,101 @@ namespace VCMod
                 foreach (ScriptThreadInfo th in ts)
                     Console.WriteLine(th.ToString() + "  locals=" + string.Join(",", Array.ConvertAll(th.Locals, x => x.ToString())));
                 Console.WriteLine("threads=" + ts.Count);
+            }
+            // curtask —— 检测当前进行中任务（任务体线程）
+            if (args.Length > 0 && args[0] == "curtask")
+            {
+                Console.WriteLine(Mission.CurrentText());
+                ScriptThreadInfo ct = Mission.CurrentBodyThread();
+                if (ct != null) Console.WriteLine("body=" + ct.Name + " ip=0x" + ct.Ip.ToString("X") + " ptr=0x" + ct.Ptr.ToString("X"));
+                return;
+            }
+            // forcecomplete —— 触发当前任务完成条件
+            if (args.Length > 0 && args[0] == "forcecomplete")
+            {
+                Console.WriteLine(Mission.ForceCompleteCurrent());
+                System.Threading.Thread.Sleep(800);
+                Console.WriteLine("after: " + Mission.CurrentText());
+                Console.WriteLine("onmission g1252=" + Mission.ReadGlobal(Mission.ONMISSION_OFF));
+                return;
+            }
+            // startmission <idx> —— 走 SCM 0417 起一个任务（仅测试用）
+            if (args.Length >= 2 && args[0] == "startmission")
+            {
+                Scm.HookEnabled = true;   // 测试也走游戏主线程，避免远程 ProcessOneCommand 抢脚本状态
+                Scm.Init();
+                Console.WriteLine("scm ready=" + Scm.Ready + " err=" + Scm.LastError);
+                int mk = int.Parse(args[1]);
+                int rr = Scm.Run(0x0417, mk);
+                System.Threading.Thread.Sleep(1800);
+                Console.WriteLine("start_mission(" + mk + ") ret=" + rr + "  " + Mission.CurrentText());
+                return;
+            }
+            // startscript <hexoff> —— 走 SCM 004F 启动一个脚本块（测试用）
+            if (args.Length >= 2 && args[0] == "startscript")
+            {
+                Scm.Init();
+                int off = Convert.ToInt32(args[1], 16);
+                int rr = Scm.Run(0x004F, off);
+                System.Threading.Thread.Sleep(1200);
+                Console.WriteLine("start_new_script(0x" + off.ToString("X") + ") ret=" + rr + "  " + Mission.CurrentText());
+                foreach (ScriptThreadInfo th in Mission.GetThreads())
+                    Console.WriteLine("  " + th);
+                return;
+            }
+            // missionstates —— 打印全部任务状态
+            if (args.Length > 0 && args[0] == "missionstates")
+            {
+                int done = 0, cur = 0, avail = 0, locked = 0;
+                foreach (MissionDef m in Mission.All)
+                {
+                    MissionState st = Mission.GetState(m);
+                    if (st == MissionState.Done) done++;
+                    else if (st == MissionState.InProgress) cur++;
+                    else if (st == MissionState.Available || st == MissionState.Asset) avail++;
+                    else locked++;
+                    Console.WriteLine(Mission.StatusTag(m) + " " + m.Name + "  " + m.Category + "  " + m.OfferScript +
+                        (m.BodyScripts.Length > 0 ? " -> " + m.BodyScripts : "") +
+                        (m.HasFlag ? "  g" + m.Flag + "=" + Mission.ReadGlobal(m.Flag) : "  [无标志]"));
+                }
+                Console.WriteLine("done=" + done + " current=" + cur + " available=" + avail + " locked=" + locked);
+                return;
+            }
+            if (args.Length > 0 && args[0] == "findpass")
+            {
+                MissionDef mm = null;
+                if (args.Length >= 2) mm = Mission.FindByIndex(int.Parse(args[1]));
+                else mm = Mission.CurrentMission();
+                Console.WriteLine(Mission.DebugFindPass(mm));
+                return;
+            }
+            // safecomplete [idx] —— 安全结算（默认当前任务）
+            if (args.Length > 0 && args[0] == "safecomplete")
+            {
+                MissionDef m = null;
+                if (args.Length >= 2) m = Mission.FindByIndex(int.Parse(args[1]));
+                else m = Mission.CurrentMission();
+                Console.WriteLine(Mission.CompleteMission(m, true));
+                System.Threading.Thread.Sleep(1500);
+                Console.WriteLine("after: " + Mission.CurrentText());
+                Console.WriteLine("onmission=" + Mission.ReadGlobal(Mission.ONMISSION_OFF) +
+                    (m != null && m.HasFlag ? " flag g" + m.Flag + "=" + Mission.ReadGlobal(m.Flag) : ""));
+                foreach (ScriptThreadInfo th in Mission.GetThreads())
+                    if (th.Name.IndexOf("law", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        th.Name.IndexOf("serg", StringComparison.OrdinalIgnoreCase) >= 0)
+                        Console.WriteLine("  " + th);
+                return;
+            }
+            if (args.Length > 0 && args[0] == "repaironmission")
+            {
+                Console.WriteLine(Mission.RepairOnMission());
+                Console.WriteLine("onmission=" + Mission.ReadGlobal(Mission.ONMISSION_OFF));
+                return;
+            }
+            if (args.Length > 0 && args[0] == "savefix")
+            {
+                Console.WriteLine(Mission.RepairSaveOnMission());
+                return;
             }
             if (args.Length >= 2 && args[0] == "getglobal")
             {

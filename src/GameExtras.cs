@@ -96,22 +96,42 @@ namespace VCMod
         public static bool ResumeGame(int ms)
         {
             if (!Ready) return false;
+            // 主菜单/读档/开场过场时人物还不存在。这时发 Esc/Enter 会直接点中前台菜单
+            // （实测：在主菜单点任务页的「一键完成结算」会触发「开始游戏」）。
+            if (PlayerPed() == 0) return false;
             IntPtr h = P.MainWindow;
             if (h == IntPtr.Zero) return false;
             try { Native.ShowWindowAsync(h, 9); } catch { }
             if (Native.GetForegroundWindow() != h)
             {
-                uint pid;
-                uint tid = Native.GetWindowThreadProcessId(h, out pid);
+                // 只 attach 游戏线程不够：Windows 的前台锁看的是“当前前台线程”，
+                // 修改器在前台时 SetForegroundWindow 会被拒，后面 Esc 还是发给修改器。
+                IntPtr fg = Native.GetForegroundWindow();
+                uint pidF, pidG;
+                uint tidF = Native.GetWindowThreadProcessId(fg, out pidF);
+                uint tidG = Native.GetWindowThreadProcessId(h, out pidG);
                 uint cur = Native.GetCurrentThreadId();
-                Native.AttachThreadInput(cur, tid, true);
+                Native.AttachThreadInput(cur, tidF, true);
+                Native.AttachThreadInput(cur, tidG, true);
                 Native.BringWindowToTop(h);
                 Native.SetForegroundWindow(h);
-                Native.AttachThreadInput(cur, tid, false);
+                Native.SetFocus(h);
+                Native.AttachThreadInput(cur, tidG, false);
+                Native.AttachThreadInput(cur, tidF, false);
             }
             // SilentPatch 的 bGameInFocus 只吃 WM_SETFOCUS；程序化抢回前台时这条消息会丢，
             // 不补的话游戏仍认为没焦点，Esc 也不生效（焦点护卫已验证同一做法）。
             Native.SendMessage(h, 0x0007, IntPtr.Zero, IntPtr.Zero);
+            // 暂停菜单开着时前端脚本仍在跑，脚本计数器不会停，下面按计数器判定的 ESC/Enter
+            // 不会触发，菜单会一直挡着（实测：暂停菜单里点「修复鼠标视角」拿不到相机）。
+            // 这里先按一次 ESC 把暂停菜单关掉。
+            if (MenuOpen())
+            {
+                Native.keybd_event(0x1B, 0x01, 0, UIntPtr.Zero);
+                Thread.Sleep(80);
+                Native.keybd_event(0x1B, 0x01, 2, UIntPtr.Zero);
+                Thread.Sleep(450);
+            }
             int waited = 0;
             ushort last = ScriptCounter();
             int stable = 0;
@@ -120,12 +140,17 @@ namespace VCMod
                 Thread.Sleep(120); waited += 120;
                 ushort c = ScriptCounter();
                 if (c != last) return true;                 // VM 在跑，命令可走主线程
-                if (++stable >= 2)                          // 连续 240ms 不动：多半是失焦暂停
+                if (++stable >= 2)                          // 连续 240ms 不动：多半是失焦暂停/菜单
                 {
-                    // 暂停菜单默认停在「继续」，Enter 才是恢复；Esc 在菜单里是无效/再开菜单
-                    Native.keybd_event(0x0D, 0, 0, UIntPtr.Zero);
+                    // 先 ESC：暂停菜单/子菜单一般直接关；不行再 Enter（暂停菜单「继续」）
+                    Native.keybd_event(0x1B, 0x01, 0, UIntPtr.Zero);
                     Thread.Sleep(50);
-                    Native.keybd_event(0x0D, 0, 2, UIntPtr.Zero);
+                    Native.keybd_event(0x1B, 0x01, 2, UIntPtr.Zero);
+                    Thread.Sleep(280); waited += 330;
+                    if (ScriptCounter() != last) return true;
+                    Native.keybd_event(0x0D, 0x1C, 0, UIntPtr.Zero);
+                    Thread.Sleep(50);
+                    Native.keybd_event(0x0D, 0x1C, 2, UIntPtr.Zero);
                     Thread.Sleep(250); waited += 300;
                     stable = 0;
                 }
@@ -431,11 +456,14 @@ namespace VCMod
                 uint slot = (uint)(ped + PED_WEAPONS + i * WEAPON_SIZE);
                 int type = P.ReadInt32(slot + WEAP_TYPE);
                 if (type <= 0) continue;
+                if (type == 13 || type == 34) continue;      // 遥控手雷/起爆器不碰，避免把引爆状态机写乱
                 P.WriteInt32((uint)(slot + WEAP_TIMER), 0);
                 P.WriteInt32((uint)(slot + WEAP_STATE), 1);
             }
         }
 
+        /// <summary>锁定弹药：只补弹夹/备弹，不碰 m_eWeaponState（1 = FIRING，每 20ms 强写会让武器状态机循环在开火中）；
+        /// 遥控手雷(13)/起爆器(34) 跳过：起爆器只要存量弹药 > 0，引擎每帧强制持握，武器切换会被锁死。</summary>
         public static void NoReload(uint ped, int ammo)
         {
             if (!Ready || ped == 0) return;
@@ -444,7 +472,7 @@ namespace VCMod
                 uint slot = (uint)(ped + PED_WEAPONS + i * WEAPON_SIZE);
                 int type = P.ReadInt32(slot + WEAP_TYPE);
                 if (type <= 0) continue;
-                P.WriteInt32((uint)(slot + WEAP_STATE), 1);
+                if (type == 13 || type == 34) continue;
                 P.WriteInt32((uint)(slot + WEAP_CLIP), ammo);
                 P.WriteInt32((uint)(slot + WEAP_TOTAL), ammo);
             }
