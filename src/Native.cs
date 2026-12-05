@@ -43,11 +43,15 @@ namespace VCMod
         [DllImport("user32.dll")]
         public static extern bool BringWindowToTop(IntPtr hwnd);
         [DllImport("user32.dll")]
+        public static extern IntPtr SetFocus(IntPtr hwnd);
+        [DllImport("user32.dll")]
         public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
         [DllImport("kernel32.dll")]
         public static extern uint GetCurrentThreadId();
         [DllImport("user32.dll")]
         public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        [DllImport("user32.dll")]
+        public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")]

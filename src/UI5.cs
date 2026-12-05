@@ -1,6 +1,7 @@
-// UI5.cs - 「任务」页：任务完成标志（全局变量）、当前脚本线程/局部条件变量、任务计时器
+// UI5.cs - 「任务」页：全部任务状态、当前进行中任务、选中一键完成结算、卡住状态/存档修复
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace VCMod
@@ -8,202 +9,164 @@ namespace VCMod
     internal sealed partial class MainForm
     {
         private TabPage tabMission;
-        private ListBox lstMissions, lstThreads, lstLocals;
-        private Label lblMissionTimerInfo, lblCurMission;
-        private NumericUpDown numLocalVal;
-        private NumericUpDown numGlobalOff, numGlobalVal;
+        private ListView lvMissions;
+        private Label lblCurTask, lblOnMission, lblSelInfo;
         private int _missionTick;
-        private List<ScriptThreadInfo> _threads = new List<ScriptThreadInfo>();
+        private string _missionSig = "";
+        private DateTime _stuckSince = DateTime.MinValue;
 
         private void BuildMissionTab()
         {
             TabPage t = NewTab(tabs, "任务");
             tabMission = t;
 
-            GroupBox g1 = Group(t, "任务完成标志（主线 / 支线 58 项）", 8, 8, 470, 520);
-            Lbl(g1, "写的是游戏主脚本里每个任务自带的完成标志（全局变量 gNNN）。标记完成 = 该任务视为已通过，任务点消失，后续任务前置条件满足；正在进行的任务先让它结束再改。", 12, 20, 446, 44);
-            lstMissions = new ListBox();
-            lstMissions.SetBounds(12, 66, 446, 370);
-            lstMissions.Font = new System.Drawing.Font("Microsoft YaHei UI", 8.5f);
-            lstMissions.IntegralHeight = false;
-            g1.Controls.Add(lstMissions);
-            Btn(g1, "刷新", 12, 444, 80, 28, delegate { RefreshMissionList(); Log("任务列表已刷新"); });
-            Btn(g1, "标记完成", 100, 444, 90, 28, delegate { SetSelectedMission(true); });
-            Btn(g1, "取消标记", 198, 444, 90, 28, delegate { SetSelectedMission(false); });
-            Btn(g1, "全部标记完成", 296, 444, 160, 28, delegate
+            GroupBox g0 = Group(t, "当前进行中任务", 8, 6, 960, 86);
+            lblCurTask = Lbl(g0, "当前任务：--", 12, 18, 690, 24);
+            lblCurTask.Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
+            lblOnMission = Lbl(g0, "$ONMISSION=--", 710, 18, 238, 24);
+            Btn(g0, "刷新", 12, 50, 80, 26, delegate { RefreshMissionList(); Log("任务状态已刷新"); });
+            Btn(g0, "修复卡住状态", 100, 50, 150, 26, delegate
             {
-                if (!G.Ready) { Log("未连接游戏"); return; }
-                int n = 0;
-                foreach (MissionDef m in Mission.All) { Mission.SetCompleted(m, true); n++; }
+                Log(Mission.RepairOnMission());
                 RefreshMissionList();
-                Log("已写入 " + n + " 个任务完成标志（全局变量 = 1）");
             });
-            Lbl(g1, "全局偏移", 12, 482, 60);
-            numGlobalOff = Num(g1, 74, 478, 70, 0, 0x861F, 0, 0);
-            Lbl(g1, "值", 150, 482, 20);
-            numGlobalVal = Num(g1, 172, 478, 90, -2147483648m, 2147483647m, 0, 0);
-            Btn(g1, "读", 268, 477, 44, 24, delegate
-            {
-                int off = (int)numGlobalOff.Value;
-                int v = Mission.ReadGlobal(off);
-                numGlobalVal.Value = Math.Max(-2147483648m, Math.Min(2147483647m, (decimal)v));
-                Log("全局变量 0x" + off.ToString("X") + " = " + v);
-            });
-            Btn(g1, "写", 316, 477, 44, 24, delegate
-            {
-                int off = (int)numGlobalOff.Value;
-                Mission.WriteGlobal(off, (int)numGlobalVal.Value);
-                int got = Mission.ReadGlobal(off);
-                Log("全局变量 0x" + off.ToString("X") + " ← " + numGlobalVal.Value + "（读回 " + got + "）");
-            });
+            Lbl(g0, "判定：任务体线程在 = 进行中；$ONMISSION=1 且无任务体、无 intro 过场 = 可能卡住。", 260, 52, 690, 22);
 
-            GroupBox g2 = Group(t, "当前脚本线程 / 局部条件变量", 486, 8, 490, 320);
-            Lbl(g2, "活动脚本线程（任务运行时会多出任务线程；局部变量就是任务内部的条件计数）", 12, 20, 466, 20);
-            lstThreads = new ListBox();
-            lstThreads.SetBounds(12, 44, 200, 210);
-            lstThreads.Font = new System.Drawing.Font("Consolas", 8.5f);
-            lstThreads.IntegralHeight = false;
-            lstThreads.HorizontalScrollbar = true;
-            lstThreads.SelectedIndexChanged += delegate { FillLocals(); };
-            g2.Controls.Add(lstThreads);
-            lstLocals = new ListBox();
-            lstLocals.SetBounds(216, 44, 262, 210);
-            lstLocals.Font = new System.Drawing.Font("Consolas", 8.5f);
-            lstLocals.IntegralHeight = false;
-            lstLocals.HorizontalScrollbar = true;
-            g2.Controls.Add(lstLocals);
-            Btn(g2, "刷新线程", 12, 262, 90, 26, delegate { RefreshThreads(); Log("脚本线程：" + _threads.Count + " 个"); });
-            Lbl(g2, "选中局部", 108, 266, 60);
-            numLocalVal = Num(g2, 172, 262, 90, -2147483648m, 2147483647m, 0, 0);
-            Btn(g2, "写入", 268, 262, 70, 26, delegate { WriteSelectedLocal(); });
-            Btn(g2, "+1", 344, 262, 60, 26, delegate { AddSelectedLocal(1); });
-            Lbl(g2, "用法：先「刷新线程」→ 选线程 → 选 l0..l15 → 填值/写入。任务条件变量（击杀数、收集数、名次等）大多在这里。", 12, 292, 466, 22);
+            GroupBox g1 = Group(t, "全部任务状态（主线 / 资产 / 支线，共 " + Mission.All.Length + " 项）", 8, 98, 960, 360);
+            lvMissions = new ListView();
+            lvMissions.SetBounds(12, 22, 936, 272);
+            lvMissions.View = View.Details;
+            lvMissions.FullRowSelect = true;
+            lvMissions.MultiSelect = false;
+            lvMissions.GridLines = true;
+            lvMissions.HideSelection = false;
+            lvMissions.Columns.Add("状态", 70);
+            lvMissions.Columns.Add("任务", 190);
+            lvMissions.Columns.Add("分类", 46);
+            lvMissions.Columns.Add("说明", 410);
+            lvMissions.SelectedIndexChanged += delegate { UpdateSelectedInfo(); };
+            g1.Controls.Add(lvMissions);
 
-            GroupBox g3 = Group(t, "任务计时器（屏幕计时器）", 486, 336, 490, 192);
-            lblMissionTimerInfo = Lbl(g3, "计时器：--", 12, 22, 466, 22);
-            Btn(g3, "刷新", 12, 50, 70, 26, delegate { RefreshMissionLive(); Log("计时器：" + Mission.ReadTimer()); });
-            Btn(g3, "+30秒", 90, 50, 76, 26, delegate { Log(Feat.TimerAddSeconds(30)); });
-            Btn(g3, "+1分钟", 174, 50, 80, 26, delegate { Log(Feat.TimerAddSeconds(60)); });
-            Btn(g3, "设为30秒", 262, 50, 88, 26, delegate { Log(Feat.TimerSetSeconds(30)); });
-            Btn(g3, "设为5分钟", 358, 50, 88, 26, delegate { Log(Feat.TimerSetSeconds(300)); });
-            Cb(g3, "冻结任务计时器（双层冻结：标志位 + 数值按住）", 12, 86, 400, delegate(bool on)
-            {
-                Feat.FreezeTimer = on;
-                Log("任务计时器 " + (on ? "已冻结（数值每 20ms 写回）" : "已恢复"));
-            });
-            Lbl(g3, "冻结后：引擎冻结位（计时器结构 +0xF1）= 1，同时把当前计时器变量按住写回，", 12, 118, 466, 20);
-            Lbl(g3, "比赛/限时任务的倒计时停在当前数值，不会走到 0 触发失败。", 12, 140, 466, 20);
-            Btn(g3, "一键通过「破坏者」", 12, 160, 168, 26, delegate { Log(Mission.CompleteDemolitionMan()); RefreshCurrentMission(); });
-            Btn(g3, "只写完成标志", 188, 160, 116, 26, delegate { Log(Mission.MarkDemolitionManDone()); });
-            lblCurMission = Lbl(g3, "当前：--", 312, 162, 166, 20);
+            Btn(g1, "刷新列表", 12, 302, 84, 28, delegate { RefreshMissionList(); });
+            Btn(g1, "一键完成结算", 104, 302, 140, 28, delegate { DoCompleteSelected(); });
+            Btn(g1, "修复存档卡任务", 252, 302, 140, 28, delegate { Log(Mission.RepairSaveOnMission()); });
+            lblSelInfo = Lbl(g1, "选中正在进行的任务后点「一键完成结算」", 402, 304, 546, 24);
+
+            GroupBox g2 = Group(t, "说明", 8, 464, 960, 66);
+            Lbl(g2, "一键完成结算 = 原生结算：让任务线程跑游戏自己的结算段（MISSION PASSED、奖金、后续任务点、mission_cleanup、$ONMISSION）。", 12, 16, 936, 20);
+            Lbl(g2, "只能结算正在进行的任务；未开始的任务先进入任务点触发。开场/读档过场中 $ONMISSION 会暂时为 1，属正常。「修复存档」只补缺失值，改前备份。", 12, 38, 936, 20);
 
             RefreshMissionList();
             RefreshCurrentMission();
         }
 
+        private MissionDef SelectedMission()
+        {
+            if (lvMissions == null || lvMissions.SelectedItems.Count == 0) return null;
+            return lvMissions.SelectedItems[0].Tag as MissionDef;
+        }
+
+        private void DoCompleteSelected()
+        {
+            MissionDef m = SelectedMission();
+            if (m == null) { Log("先在列表里选一个任务"); return; }
+            Log(Mission.CompleteMission(m, true));
+            RefreshMissionList();
+            RefreshCurrentMission();
+        }
+
+        private void UpdateSelectedInfo()
+        {
+            MissionDef m = SelectedMission();
+            if (m == null) { lblSelInfo.Text = "选中任务后点「一键完成结算」"; return; }
+            string s = m.Name + " · " + Mission.StatusTag(m) +
+                       (m.Reward > 0 ? " · 奖金 $" + m.Reward : "") +
+                       (m.HasFlag ? " · g" + m.Flag : " · 无标志");
+            lblSelInfo.Text = s;
+        }
+
         private void RefreshMissionList()
         {
-            int sel = lstMissions.SelectedIndex;
-            lstMissions.BeginUpdate();
-            lstMissions.Items.Clear();
-            foreach (MissionDef m in Mission.All) lstMissions.Items.Add(m.ToString());
-            lstMissions.EndUpdate();
-            if (sel >= 0 && sel < lstMissions.Items.Count) lstMissions.SelectedIndex = sel;
+            if (lvMissions == null) return;
+            MissionDef sel = SelectedMission();
+            HashSet<string> active = Mission.ActiveNames();
+            MissionDef cur = Mission.CurrentMission(active);
+            lvMissions.BeginUpdate();
+            lvMissions.Items.Clear();
+            foreach (MissionDef m in Mission.All)
+            {
+                MissionState st = Mission.GetState(m, active);
+                ListViewItem it = new ListViewItem(Mission.StatusTag(st));
+                it.SubItems.Add(m.Name);
+                it.SubItems.Add(m.Category);
+                string desc = (m.English.Length > 0 ? m.English + " " : "") +
+                              "[" + m.OfferScript + "]" +
+                              (m.BodyScripts.Length > 0 ? "  体:" + m.BodyScripts : "") +
+                              (m.Reward > 0 ? "  奖金:$" + m.Reward : "");
+                it.SubItems.Add(desc);
+                it.Tag = m;
+                switch (st)
+                {
+                    case MissionState.Done: it.ForeColor = Color.ForestGreen; break;
+                    case MissionState.InProgress: it.ForeColor = Color.DarkOrange; break;
+                    case MissionState.Available: it.ForeColor = Color.RoyalBlue; break;
+                    case MissionState.Asset: it.ForeColor = Color.Purple; break;
+                    default: it.ForeColor = Color.Gray; break;
+                }
+                lvMissions.Items.Add(it);
+                if (sel != null && ReferenceEquals(sel, m)) it.Selected = true;
+            }
+            if (lvMissions.SelectedItems.Count == 0 && cur != null)
+            {
+                foreach (ListViewItem it in lvMissions.Items)
+                    if (ReferenceEquals(it.Tag, cur)) { it.Selected = true; it.EnsureVisible(); break; }
+            }
+            lvMissions.EndUpdate();
+            UpdateSelectedInfo();
         }
 
         private void RefreshCurrentMission()
         {
-            if (lblCurMission != null) lblCurMission.Text = Mission.DemoStateShort();
-        }
-
-        private void SetSelectedMission(bool done)
-        {
-            if (!G.Ready) { Log("未连接游戏"); return; }
-            int i = lstMissions.SelectedIndex;
-            if (i < 0 || i >= Mission.All.Length) { Log("先在列表里选一个任务"); return; }
-            MissionDef m = Mission.All[i];
-            Mission.SetCompleted(m, done);
-            int got = Mission.ReadGlobal(m.GlobalOff);
-            RefreshMissionList();
-            Log(m.Name + " → " + (done ? "标记完成" : "取消标记") + "（g" + m.GlobalOff + " 读回 " + got + "）");
-        }
-
-        private void RefreshThreads()
-        {
-            int sel = lstThreads.SelectedIndex;
-            _threads = Mission.GetThreads();
-            lstThreads.BeginUpdate();
-            lstThreads.Items.Clear();
-            foreach (ScriptThreadInfo s in _threads) lstThreads.Items.Add(s.ToString());
-            lstThreads.EndUpdate();
-            if (_threads.Count > 0)
-                lstThreads.SelectedIndex = Math.Max(0, Math.Min(sel < 0 ? 0 : sel, _threads.Count - 1));
-            else
-                FillLocals();
-        }
-
-        private void FillLocals()
-        {
-            lstLocals.BeginUpdate();
-            lstLocals.Items.Clear();
-            int i = lstThreads.SelectedIndex;
-            if (i >= 0 && i < _threads.Count)
+            if (lblCurTask == null) return;
+            lblCurTask.Text = Mission.CurrentText();
+            int on = Mission.ReadGlobal(Mission.ONMISSION_OFF);
+            bool intro = Mission.IntroActive();
+            bool noBody = on != 0 && Mission.CurrentMission(Mission.ActiveNames()) == null;
+            // 开场/读档过场期间 ONMISSION 本来就是 1，且没有任务体线程；
+            // 这里只显示状态，绝对不自动写游戏内存（旧版 12 秒自动清零会打断开场流程）。
+            if (intro && on != 0)
             {
-                ScriptThreadInfo s = _threads[i];
-                for (int j = 0; j < 16; j++)
-                    lstLocals.Items.Add("l" + j + " = " + s.Locals[j]);
+                _stuckSince = DateTime.MinValue;
+                lblOnMission.Text = "$ONMISSION=" + on + "  （开场/读档过场中）";
+                lblOnMission.ForeColor = Color.Black;
+                return;
             }
-            lstLocals.EndUpdate();
+            if (noBody)
+            {
+                if (_stuckSince == DateTime.MinValue) _stuckSince = DateTime.Now;
+            }
+            else _stuckSince = DateTime.MinValue;
+            double secs = noBody ? (DateTime.Now - _stuckSince).TotalSeconds : 0;
+            bool stuck = secs >= 3.0;
+            lblOnMission.Text = "$ONMISSION=" + on + (stuck ? "  （可能卡住，可点「修复卡住状态」）" : noBody ? "  （任务启动中…）" : "");
+            lblOnMission.ForeColor = stuck ? Color.Firebrick : Color.Black;
         }
 
-        private void WriteSelectedLocal()
-        {
-            int ti = lstThreads.SelectedIndex, li = lstLocals.SelectedIndex;
-            if (ti < 0 || ti >= _threads.Count) { Log("先选一个脚本线程"); return; }
-            if (li < 0 || li > 15) { Log("先选一个局部变量 l0..l15"); return; }
-            ScriptThreadInfo s = _threads[ti];
-            Mission.SetLocal(s, li, (int)numLocalVal.Value);
-            s.Locals[li] = G.P.ReadInt32((uint)(s.Ptr + 0x30 + li * 4));
-            FillLocals();
-            Log(s.Name + " l" + li + " = " + s.Locals[li] + "（已写入并读回）");
-        }
-
-        private void AddSelectedLocal(int delta)
-        {
-            int ti = lstThreads.SelectedIndex, li = lstLocals.SelectedIndex;
-            if (ti < 0 || ti >= _threads.Count || li < 0 || li > 15) { Log("先选线程和局部变量"); return; }
-            ScriptThreadInfo s = _threads[ti];
-            int v = G.P.ReadInt32((uint)(s.Ptr + 0x30 + li * 4)) + delta;
-            Mission.SetLocal(s, li, v);
-            s.Locals[li] = G.P.ReadInt32((uint)(s.Ptr + 0x30 + li * 4));
-            FillLocals();
-            Log(s.Name + " l" + li + " += " + delta + " → " + s.Locals[li]);
-        }
-
-        /// <summary>轻量刷新：计时器读数 + 当前线程列表的局部变量值（不重建线程列表）。</summary>
+        /// <summary>UI3 定时调用：活动任务线程集合变化时才重建列表，其余时间只刷新“当前任务”一行。
+        /// 旧版每 2.4 秒把 92 行 ListView 整个清空重建，用户滚动/选中会被不断打断。</summary>
         private void RefreshMissionLive()
         {
-            if (!G.Ready) { lblMissionTimerInfo.Text = "计时器：未连接"; return; }            TimerInfo ti = Mission.ReadTimer();
-            lblMissionTimerInfo.Text = "计时器：" + ti;
-            int tiSel = lstThreads.SelectedIndex;
-            if (tiSel >= 0 && tiSel < _threads.Count)
+            if (!G.Ready) { lblCurTask.Text = "当前任务：未连接"; lblOnMission.Text = "$ONMISSION=--"; return; }
+            HashSet<string> active = Mission.ActiveNames();
+            List<string> names = new List<string>(active);
+            names.Sort(StringComparer.OrdinalIgnoreCase);
+            string sig = string.Join("|", names.ToArray()) + "#" + Mission.ReadGlobal(Mission.ONMISSION_OFF);
+            if (sig != _missionSig)
             {
-                ScriptThreadInfo s = _threads[tiSel];
-                bool changed = false;
-                for (int j = 0; j < 16; j++)
-                {
-                    int v = G.P.ReadInt32((uint)(s.Ptr + 0x30 + j * 4));
-                    if (v != s.Locals[j]) { s.Locals[j] = v; changed = true; }
-                }
-                if (changed && lstLocals.Items.Count == 16)
-                {
-                    int li = lstLocals.SelectedIndex;
-                    lstLocals.BeginUpdate();
-                    for (int j = 0; j < 16; j++) lstLocals.Items[j] = "l" + j + " = " + s.Locals[j];
-                    lstLocals.EndUpdate();
-                    if (li >= 0) lstLocals.SelectedIndex = li;
-                }
+                _missionSig = sig;
+                RefreshMissionList();
             }
+            RefreshCurrentMission();
         }
     }
 }

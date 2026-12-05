@@ -70,6 +70,24 @@ namespace VCMod
         }
 
         // ================= 连接 =================
+        /// <summary>确保焦点护卫在跑：它负责把被抢走的前台拉回、补 WM_SETFOCUS 让光标回中、
+        /// 并把帧率压到 60。缺了它，VC 会失焦后鼠标视角失灵（老毛病）。</summary>
+        private void EnsureFocusGuard()
+        {
+            try
+            {
+                if (Process.GetProcessesByName("FocusGuard").Length > 0) return;
+                string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "工具", "FocusGuard.exe");
+                if (!File.Exists(exe)) return;
+                ProcessStartInfo psi = new ProcessStartInfo(exe);
+                psi.WorkingDirectory = Path.GetDirectoryName(exe);
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+                Log("已启动焦点护卫（防鼠标视角失灵）");
+            }
+            catch (Exception ex) { Log("焦点护卫启动失败：" + ex.Message); }
+        }
+
         private void OnAttach(object sender, EventArgs e)
         {
             GameProcess[] all = GameProcess.FindAll();
@@ -79,6 +97,7 @@ namespace VCMod
                 lblStatus.Text = "未找到游戏进程";
                 return;
             }
+            EnsureFocusGuard();     // 手动先开游戏、再开修改器时也要把护卫拉起来
             int pid = all[0].Pid;
             try { Scm.Shutdown(); } catch { }
             try { Hooks.UninstallAll(); } catch { }
@@ -96,6 +115,8 @@ namespace VCMod
                 LoadVehicleList();
                 LoadPedList();
                 RefreshBlips();
+                try { RefreshMissionList(); } catch { }     // 连上后重读一遍完成标志
+                try { RefreshCurrentMission(); } catch { }
                 try { numGravity.Value = (decimal)Math.Round((double)G.GetGravity(), 4); } catch { }
             }
             else
@@ -107,8 +128,15 @@ namespace VCMod
 
         private void OnLaunch(object sender, EventArgs e)
         {
+            LaunchGame();
+        }
+
+        /// <summary>启动游戏（先拉起焦点护卫），8 秒后自动连接。启动失败返回 false。</summary>
+        private bool LaunchGame()
+        {
             string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gta-vc.exe");
-            if (!File.Exists(exe)) { Log("同目录下没有 gta-vc.exe"); return; }
+            if (!File.Exists(exe)) { Log("同目录下没有 gta-vc.exe"); return false; }
+            EnsureFocusGuard();     // 和「启动游戏.bat」保持一致：先起护卫，再起游戏
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo(exe);
@@ -119,8 +147,9 @@ namespace VCMod
                 t.Interval = 8000;
                 t.Tick += delegate { t.Stop(); t.Dispose(); OnAttach(null, EventArgs.Empty); };
                 t.Start();
+                return true;
             }
-            catch (Exception ex) { Log("启动失败：" + ex.Message); }
+            catch (Exception ex) { Log("启动失败：" + ex.Message); return false; }
         }
 
         private void AutoAttach()

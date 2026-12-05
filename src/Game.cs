@@ -51,6 +51,7 @@ namespace VCMod
         public const uint F_BIKE_CTOR = 0x615740;
         public const uint F_BOAT_CTOR = 0x5A6470;
         public const uint F_WORLD_ADD = 0x4DB3F0;
+        public const uint F_WORLD_REMOVE = 0x4DB310;  // CWorld::Remove(CEntity*)：把实体从扇区链表里摘下来
         public const uint F_AUTO_FIX = 0x588530;
         public const uint F_BIKE_FIX = 0x609F00;
         public const uint F_INFLICT_DAMAGE = 0x525B20;
@@ -261,7 +262,13 @@ namespace VCMod
             uint ped = PlayerPed();
             if (ped == 0) return;
             for (int i = 0; i < WEAPON_SLOTS; i++)
-                P.WriteInt32((uint)(ped + PED_WEAPONS + i * WEAPON_SIZE + WEAP_TYPE), 0);
+            {
+                uint slot = (uint)(ped + PED_WEAPONS + i * WEAPON_SIZE);
+                P.WriteInt32((uint)(slot + WEAP_STATE), 0);
+                P.WriteInt32((uint)(slot + WEAP_TYPE), 0);
+            }
+            // 选中的槽也要落回 0（拳），否则 SEL 停在已清空的槽上，切枪逻辑没有有效起点
+            P.WriteByte((uint)(ped + PED_SELECTED), 0);
         }
 
         // ---- vehicle ---------------------------------------------------------

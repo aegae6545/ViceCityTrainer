@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Text;
 using System.Threading;
 
 namespace VCMod
@@ -15,6 +16,13 @@ namespace VCMod
     {
         public readonly int Index;
         public OutLocal(int i) { Index = i; }
+    }
+
+    /// <summary>SCM 的 8 字节字符串参数（GXT key 等）。</summary>
+    internal sealed class ScmText
+    {
+        public readonly string Value;
+        public ScmText(string s) { Value = s ?? ""; }
     }
 
     internal static class Scm
@@ -122,6 +130,21 @@ namespace VCMod
             return RunImpl(250, true, opcode, args);
         }
 
+        /// <summary>运行一条带 8 字节字符串参数的 SCM 指令（如 0318 set_latest_mission_passed）。</summary>
+        public static int RunText(int opcode, string text)
+        {
+            return RunImpl(250, true, opcode, new object[] { new ScmText(text) });
+        }
+
+        /// <summary>运行一条 字符串 + 若干整数 的 SCM 指令（如 01E3 M_PASS 文本）。</summary>
+        public static int RunTextNumber(int opcode, string text, params object[] args)
+        {
+            object[] all = new object[args.Length + 1];
+            all[0] = new ScmText(text);
+            Array.Copy(args, 0, all, 1, args.Length);
+            return RunImpl(250, true, opcode, all);
+        }
+
         /// <summary>同 Run，但最多等 waitMs 毫秒；周期任务用短超时，且不退回远程执行。</summary>
         public static int RunWait(int waitMs, int opcode, params object[] args)
         {
@@ -181,6 +204,13 @@ namespace VCMod
                 {
                     b.Add(0x01);
                     AddDword(b, (bool)a ? 1u : 0u);
+                }
+                else if (a is ScmText)
+                {
+                    byte[] s = new byte[8];
+                    byte[] src = Encoding.ASCII.GetBytes(((ScmText)a).Value);
+                    Array.Copy(src, s, Math.Min(8, src.Length));
+                    b.AddRange(s);
                 }
                 else
                 {

@@ -67,6 +67,16 @@ namespace VCMod
             BuildHotkeyTab();
             BuildAboutTab();
             BuildBottom();
+            // 调试/自检：命令行带 --mission 时直接打开任务页
+            try
+            {
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--mission") >= 0)
+                {
+                    int mi = tabs.TabPages.IndexOf(tabMission);
+                    if (mi >= 0) tabs.SelectedIndex = mi;
+                }
+            }
+            catch { }
 
             LoadBookmarks();
             LoadGarage();
@@ -310,14 +320,131 @@ namespace VCMod
             Lbl(g4, "热键：F1 覆盖层  F2 无敌  F3 锁甲  F4 永不通缉  F5 刷车  F6 修车  F9 飞行  F10 冻结任务计时器", 12, 136, 920);
             Lbl(g4, "说明：生命/护甲/金钱/通缉/属性都是内存直写；防护、隐形、飞行、水上行走由 20ms 周期任务持续维持。", 12, 164, 920);
             Lbl(g4, "★ 所有「持续」类功能在人物出现（读档/开新档）后才生效；菜单里读不到玩家属正常。", 12, 188, 920);
-            Cb(g4, "车内鼠标拖拽视角（写相机水平/垂直朝向）", 12, 208, 300, delegate(bool on)
+            Btn(g4, "修复鼠标视角", 12, 205, 150, 26, delegate { DoRepairMouseLook(); });
+            Cb(g4, "车内鼠标拖拽视角", 172, 208, 140, delegate(bool on)
             {
                 Feat.CarMouseLook = on;
                 Log("车内鼠标视角 " + (on ? "开" : "关"));
             });
-            Lbl(g4, "灵敏度", 324, 210, 50);
-            NumericUpDown cms = Num(g4, 378, 206, 66, 0.0005m, 0.02m, 0.0035m, 4);
-            Btn(g4, "应用", 452, 205, 56, 26, delegate { Feat.CarMouseSens = (float)cms.Value; Log("车内鼠标灵敏度 = " + cms.Value); });
+            Lbl(g4, "灵敏度", 320, 210, 45);
+            NumericUpDown cms = Num(g4, 370, 206, 60, 0.0005m, 0.02m, 0.0035m, 4);
+            Btn(g4, "应用", 438, 205, 50, 26, delegate { Feat.CarMouseSens = (float)cms.Value; Log("车内鼠标灵敏度 = " + cms.Value); });
+            Lbl(g4, "失灵时自动重置并重启", 500, 210, 140, 20);
+        }
+
+        // ================= 鼠标视角修复 =================
+        private enum MouseProbeResult { CannotTest, Working, Broken }
+        private string _probeWhy = "";
+        private float _probeDev;
+
+        /// <summary>检测相机是否跟鼠标：鼠标位移能进游戏但相机 beta 不变，就是 gta_vc.set 控制绑定坏掉的老毛病。
+        /// 过场/任务/菜单里相机本来就不吃鼠标，必须先排除，避免误报把设置重置掉。</summary>
+        private MouseProbeResult ProbeMouseLook(out float before, out float after, out float mouseMax)
+        {
+            before = after = mouseMax = 0f;
+            _probeWhy = "";
+            if (!G.Ready) { _probeWhy = "未连接游戏"; return MouseProbeResult.CannotTest; }
+            if (G.PlayerPed() == 0) { _probeWhy = "人物未出现"; return MouseProbeResult.CannotTest; }
+            try { G.ResumeGame(800); } catch { }
+            for (int i = 0; i < 25 && Native.GetForegroundWindow() != P.MainWindow; i++) Thread.Sleep(100);
+            if (Native.GetForegroundWindow() != P.MainWindow) { _probeWhy = "游戏窗口拿不到前台"; return MouseProbeResult.CannotTest; }
+            if (G.MenuOpen()) { _probeWhy = "暂停菜单还开着"; return MouseProbeResult.CannotTest; }
+            // 开场/读档过场、任务过场：$ONMISSION=1，相机由脚本控制，不吃鼠标
+            int on = Mission.ReadGlobal(Mission.ONMISSION_OFF);
+            if (on != 0) { _probeWhy = "$ONMISSION=" + on; return MouseProbeResult.CannotTest; }
+            uint cam = G.ActiveCam();
+            // 暂停菜单刚关掉时相机会自己回正，先等它稳定再取基线
+            Thread.Sleep(700);
+            before = G.P.ReadFloat((uint)(cam + G.CAM_BETA));
+            int seen = 0;
+            float maxDev = 0f;
+            // 右推 5 次再左推 5 次：正常相机先转出去再转回来，最终视角基本不动；
+            // 坏掉的相机全程不动。用过程中的最大偏移判定，比只看最终值可靠。
+            for (int dir = 0; dir < 2; dir++)
+            {
+                int step = dir == 0 ? 20 : -20;
+                for (int i = 0; i < 5; i++)
+                {
+                    Native.mouse_event(0x0001, step, 0, 0, UIntPtr.Zero);   // MOUSEEVENTF_MOVE
+                    for (int j = 0; j < 4; j++)
+                    {
+                        Thread.Sleep(10);
+                        float dx, dy;
+                        G.GetMouseDelta(out dx, out dy);
+                        float m = Math.Max(Math.Abs(dx), Math.Abs(dy));
+                        if (m > 0.5f) { seen++; if (m > mouseMax) mouseMax = m; }
+                    }
+                    float dev = Math.Abs(G.P.ReadFloat((uint)(cam + G.CAM_BETA)) - before);
+                    if (dev > maxDev) maxDev = dev;
+                }
+            }
+            Thread.Sleep(200);
+            after = G.P.ReadFloat((uint)(cam + G.CAM_BETA));
+            _probeDev = maxDev;
+            if (seen == 0) { _probeWhy = "鼠标位移没有进游戏（窗口未聚焦）"; return MouseProbeResult.CannotTest; }
+            return maxDev >= 0.1f ? MouseProbeResult.Working : MouseProbeResult.Broken;
+        }
+
+        /// <summary>自动检测 + 修复鼠标视角：备份并重建 gta_vc.set、重启游戏。</summary>
+        private void DoRepairMouseLook()
+        {
+            bool running = Process.GetProcessesByName("gta-vc").Length > 0;
+            float b0 = 0, b1 = 0, mm = 0;
+            MouseProbeResult probe = running ? ProbeMouseLook(out b0, out b1, out mm) : MouseProbeResult.CannotTest;
+            if (probe == MouseProbeResult.Working)
+            {
+                EnsureFocusGuard();
+                Log(string.Format("鼠标视角正常：相机最大偏移 {0:F3}（beta {1:F3} → {2:F3}，鼠标位移 {3:F1}），不需要修复", _probeDev, b0, b1, mm));
+                return;
+            }
+            if (running && probe == MouseProbeResult.CannotTest)
+            {
+                Log("当前无法检测鼠标视角（" + _probeWhy + "）：请回到自由行走状态（人物可操作、不在任务/过场/菜单）再点一次");
+                return;
+            }
+            string reason = running
+                ? string.Format("检测到鼠标视角失灵：鼠标位移已经进游戏（{0:F1}），但相机全程最大偏移只有 {1:F3}（beta {2:F3} → {3:F3}）。", mm, _probeDev, b0, b1)
+                : "游戏没有在运行。";
+            DialogResult dr = MessageBox.Show(
+                reason + "\r\n\r\n修复流程：关闭游戏 → 备份 gta_vc.set → 删除它让游戏重建默认控制 → 自动重启游戏。\r\n" +
+                "分辨率、按键、灵敏度会恢复默认；未保存的游戏进度会丢失。\r\n\r\n继续修复？",
+                "修复鼠标视角", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (dr != DialogResult.Yes) { Log("已取消鼠标视角修复"); return; }
+
+            // 1) 关游戏：先发 WM_CLOSE 正常退出，12 秒不退再强制结束
+            int n = 0;
+            foreach (Process p in Process.GetProcessesByName("gta-vc"))
+                try { if (p.CloseMainWindow()) n++; } catch { }
+            if (n > 0) Log("正在关闭游戏（" + n + " 个窗口）…");
+            for (int i = 0; i < 60 && Process.GetProcessesByName("gta-vc").Length > 0; i++) Thread.Sleep(200);
+            bool forced = false;
+            foreach (Process p in Process.GetProcessesByName("gta-vc"))
+                try { p.Kill(); forced = true; } catch { }
+            if (forced) { Log("游戏未正常退出，已强制结束"); Thread.Sleep(800); }
+            try { Scm.Shutdown(); } catch { }
+            try { G.FreeAll(); } catch { }
+            if (P.Attached) P.Detach();
+
+            // 2) 备份并删除 gta_vc.set，让游戏重建默认控制绑定
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Personal), "GTA Vice City User Files");
+            string set = Path.Combine(dir, "gta_vc.set");
+            try
+            {
+                if (File.Exists(set))
+                {
+                    string bak = set + ".bak_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                    File.Copy(set, bak, true);
+                    File.Delete(set);
+                    Log("已备份并重置控制设置：" + bak);
+                }
+                else Log("gta_vc.set 不存在，游戏会直接生成默认设置");
+            }
+            catch (Exception ex) { Log("重置 gta_vc.set 失败：" + ex.Message); return; }
+
+            // 3) 起焦点护卫并重启游戏
+            EnsureFocusGuard();
+            if (!LaunchGame()) return;
+            Log("鼠标视角修复完成：进入游戏后相机应跟随鼠标；分辨率/按键需要在设置里重新调整。");
         }
 
         private CheckBox cbGod, cbArmourLock, cbMoneyLock, cbStars;
@@ -427,6 +554,39 @@ namespace VCMod
             "32 M60 机枪","33 加特林","36 照相机"
         };
 
+        // weapon.dat 的 b 列（武器槽）：同槽武器互相覆盖，所以「随机给 10 种」按槽各抽 1 把，
+        // 抽到的 10 把才能真的同时拿在手上。槽 0 = 拳头槽（只有指虎）。
+        // 槽 9 只留照相机：起爆器(34) 只要存量弹药 > 0，引擎就每帧强制持握它，所有武器都切不了（实测）。
+        private static readonly int[][] WeaponBySlot = new int[][]
+        {
+            new int[] { 1 },
+            new int[] { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 },
+            new int[] { 12, 13, 14, 15 },
+            new int[] { 17, 18 },
+            new int[] { 19, 20, 21 },
+            new int[] { 22, 23, 24, 25 },
+            new int[] { 26, 27 },
+            new int[] { 30, 31, 32, 33 },
+            new int[] { 28, 29 },
+            new int[] { 36 }
+        };
+
+        private static readonly Random WepRnd = new Random();
+        private static readonly string[] WeaponNameById = BuildWeaponNames();
+
+        private static string[] BuildWeaponNames()
+        {
+            string[] t = new string[64];
+            foreach (string s in WeaponNames)
+            {
+                int sp = s.IndexOf(' ');
+                int id;
+                if (sp > 0 && int.TryParse(s.Substring(0, sp), out id)) t[id] = s.Substring(sp + 1);
+            }
+            t[34] = "遥控起爆器";
+            return t;
+        }
+
         private void BuildWeaponTab()
         {
             TabPage t = NewTab(tabs, "武器");
@@ -458,23 +618,29 @@ namespace VCMod
                 G.GiveWeapon(type, (int)ammo2.Value);
                 Log("已给予 " + s + "（模型已载入）");
             });
-            Btn(g3, "满槽武器（10 把）", 302, 56, 140, 28, delegate
+            Btn(g3, "随机满槽（10 种）", 302, 56, 140, 28, delegate
             {
-                // VC 的武器背包只有 10 个槽（0 拳头/1 近战/2 投掷/3 手枪/4 霰弹/
-                // 5 冲锋/6 步枪/7 重武器/8 狙击/9 杂项），同槽武器会互相覆盖，
-                // 32 种类型物理上不可能同时持有。这里按 weapon.dat 的槽位各给最强 1 把。
-                int[] best = new int[] { 1, 11, 13, 18, 20, 25, 26, 33, 29, 34 };
-                string[] names = new string[] { "铜指环", "电锯", "遥控手雷", "蟒蛇左轮", "SPAS-12 霰弹枪",
-                                                "MP5 冲锋枪", "M4 步枪", "加特林", "激光狙击", "遥控起爆器" };
-                int n = 0;
-                foreach (int type in best) { G.GiveWeapon(type, 9999, false); n++; }
+                // 每次点击重新抽：10 个槽各从该槽的所有武器里随机抽 1 把（同槽互盖），
+                // 抽到的正好 10 种，而且全部真的在手。
+                List<string> got = new List<string>();
+                bool hasRemote = false;
+                foreach (int[] cand in WeaponBySlot)
+                {
+                    int type = cand[WepRnd.Next(cand.Length)];
+                    G.GiveWeapon(type, 9999, false);
+                    got.Add(WeaponNameById[type]);
+                    if (type == 13) hasRemote = true;
+                }
                 int models = G.PreloadWeaponModels();
-                Log("已按 10 个武器槽给满（每槽最强 1 把）：" + string.Join(" / ", names) + "；载入 " + models + " 个武器模型");
+                Log("随机满槽（每槽随机 1 把）：" + string.Join(" / ", got.ToArray()) + "；载入 " + models + " 个武器模型"
+                    + (hasRemote ? "（遥控手雷：扔出后先左键引爆才能切回其他枪，原版就这样）" : ""));
             });
-            Lbl(g3, "说明：游戏引擎只有 10 个武器槽，同槽武器互相覆盖，32 种不可能同时持有；「满槽」= 每槽最强 1 把。", 12, 100, 430);
-            Lbl(g3, "其余武器用上面下拉框随时单给；想要全部类型都在手边，用「无双」页「聚拢所有武器」。", 12, 124, 430);
-            Lbl(g3, "给予武器接口会自动请求并载入模型，图标/枪模立刻可见。", 12, 148, 430);
-            Lbl(g3, "「清空武器」写武器类型 0，不会影响任务进度；连发/弹药在「战斗」页。", 12, 172, 430);
+            Lbl(g3, "说明：游戏引擎只有 10 个武器槽，同槽武器互相覆盖；", 12, 100, 430);
+            Lbl(g3, "「随机满槽」= 10 个槽各随机抽 1 把，每次点击都重抽。", 12, 124, 430);
+            Lbl(g3, "其余武器用上面下拉框单给；全类型在手用「无双」页聚拢。", 12, 148, 430);
+            Lbl(g3, "给予武器接口会自动请求并载入模型，图标/枪模立刻可见。", 12, 172, 430);
+            Lbl(g3, "「清空武器」不影响任务进度；连发/弹药在「战斗」页。", 12, 196, 430);
+            Lbl(g3, "槽 9 只给照相机：起爆器带弹会被强制持握、切枪锁死。", 12, 220, 430);
         }
     }
 }
