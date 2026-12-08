@@ -31,6 +31,8 @@ namespace VCMod
         private FlowLayoutPanel flowCheats;
         private List<CheckBox> flagBoxes = new List<CheckBox>();
         private bool loadingFlags;
+        /// <summary>人物出现后做一次数值同步；连上时可能还在主菜单，max health 读出来是 0。</summary>
+        private bool playerSynced;
 
         private List<Data.VehDef> vehicles = new List<Data.VehDef>();
         private List<Data.PedDef> peds = new List<Data.PedDef>();
@@ -62,18 +64,24 @@ namespace VCMod
             BuildPedTab();
             BuildWorldTab();
             BuildMissionTab();
+            BuildAssetTeleportTab();
             BuildTeleportTab();
             BuildCheatTab();
             BuildHotkeyTab();
             BuildAboutTab();
             BuildBottom();
-            // 调试/自检：命令行带 --mission 时直接打开任务页
+            // 调试/自检：命令行带 --mission 时直接打开任务页，--assets 打开产业·传送页
             try
             {
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "--mission") >= 0)
                 {
                     int mi = tabs.TabPages.IndexOf(tabMission);
                     if (mi >= 0) tabs.SelectedIndex = mi;
+                }
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "--assets") >= 0)
+                {
+                    int ai = tabs.TabPages.IndexOf(tabAssetTp);
+                    if (ai >= 0) tabs.SelectedIndex = ai;
                 }
             }
             catch { }
@@ -96,6 +104,7 @@ namespace VCMod
             {
                 running = false;
                 try { UnhookKeyboard(); } catch { }
+                try { MissionMarker.RemoveNow(); } catch { }
                 try { Hooks.UninstallAll(); } catch { }
                 try { G.RestorePatches(); } catch { }
                 try { Scm.Shutdown(); } catch { }
@@ -258,7 +267,23 @@ namespace VCMod
                 Feat.MaxHealth = (int)numMaxHp.Value; Feat.MaxArmour = (int)numMaxArmour.Value;
                 Log("上限 = " + numMaxHp.Value + " / " + numMaxArmour.Value);
             });
-            Btn(g1, "满血满甲", 12, 172, 90, 26, delegate { G.SetHealth((float)numMaxHp.Value); G.SetArmour((float)numMaxArmour.Value); Log("已补满"); });
+            Btn(g1, "满血满甲", 12, 172, 90, 26, delegate
+            {
+                // 不能用「上限」输入框里可能过期的值：修改器在主菜单连上时
+                // 读到的 max health 是 0，SyncPlayerUi 会把它夹成 1，之后读档
+                // 人物出现也不会自动刷新，点一次就只写 1 点血/甲，等于送死。
+                uint ped = G.PlayerPed();
+                if (ped == 0) { Log("找不到玩家（还在菜单/读档）"); return; }
+                int st = G.P.ReadInt32((uint)(ped + G.PED_STATE));
+                if (st == G.PED_DIE || st == G.PED_DEAD) { Log("人物已死亡/重生中，等重生后再补"); return; }
+                int mh = G.GetMaxHealth(); if (mh <= 0) mh = 100;
+                int ma = G.GetMaxArmour(); if (ma <= 0) ma = 100;
+                numMaxHp.Value = Math.Max(numMaxHp.Minimum, Math.Min(numMaxHp.Maximum, mh));
+                numMaxArmour.Value = Math.Max(numMaxArmour.Minimum, Math.Min(numMaxArmour.Maximum, ma));
+                Feat.MaxHealth = mh; Feat.MaxArmour = ma;
+                G.SetHealth(mh); G.SetArmour(ma);
+                Log("已补满（生命 " + mh + " / 护甲 " + ma + "）");
+            });
             Btn(g1, "自杀", 108, 172, 70, 26, delegate { G.Suicide(); Log("自杀"); });
             Btn(g1, "读当前值", 184, 172, 74, 26, delegate { SyncPlayerUi(); Log("已读取玩家数值"); });
 

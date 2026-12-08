@@ -537,6 +537,71 @@ namespace VCMod
                 System.Threading.Thread.Sleep(300);
                 MouseCmd();
             }
+            if (args.Length > 0 && args[0] == "assetscan")
+            {
+                List<AssetState> list = Assets.Scan();
+                int owned = 0;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    AssetState s = list[i];
+                    if (s.Owned) owned++;
+                    Console.WriteLine("#" + i + "  " + (s.Owned ? "[有]" : "[无]") + " " + s.Name +
+                        "  cur=$" + s.PendingInt + "  max=" + s.Max + "  speed=" + s.Speed +
+                        "  slots=" + s.Slots.Count + "  at " + s.X.ToString("F1") + "," + s.Y.ToString("F1") + "," + s.Z.ToString("F1"));
+                }
+                Console.WriteLine("assets total=" + list.Count + " owned=" + owned + " money=" + G.GetMoney());
+            }
+            if (args.Length >= 3 && args[0] == "assetpick")
+            {
+                // 测试用：用 04A6 生成一个资产收益拾取物，验证类型 / 累计字段 / 收取。
+                // assetpick <money> <rate> [x y z]
+                Scm.Init();
+                float x, y, z;
+                if (args.Length >= 6)
+                {
+                    x = float.Parse(args[3]); y = float.Parse(args[4]); z = float.Parse(args[5]);
+                }
+                else if (!G.GetPos(out x, out y, out z)) { Console.WriteLine("no player pos"); return; }
+                else { x += 2.5f; y += 2.5f; }
+                int money = int.Parse(args[1]);
+                int rate = int.Parse(args[2]);
+                int h = Scm.Run(0x04A6, x, y, z, money, rate, new OutLocal(0));
+                Console.WriteLine("assetpick handle=" + h + " err=" + Scm.LastError + " at " + x.ToString("F1") + "," + y.ToString("F1") + "," + z.ToString("F1"));
+                foreach (G.PickupInfo pi in G.GetPickupList())
+                {
+                    if (pi.Type != Assets.PICKUP_TYPE_ASSET_MONEY) continue;
+                    uint e = (uint)(G.CPICKUPS + pi.Index * G.PICKUP_STRIDE);
+                    Console.WriteLine("type16 #" + pi.Index + " at " + pi.X.ToString("F1") + "," + pi.Y.ToString("F1") + "," + pi.Z.ToString("F1") +
+                        " cur=" + G.P.ReadFloat((uint)(e + Assets.PK_CURRENT)) +
+                        " max=" + G.P.ReadInt32((uint)(e + Assets.PK_MAX)) +
+                        " speed=" + G.P.ReadUInt16((uint)(e + Assets.PK_SPEED)) +
+                        " obj=0x" + pi.Object.ToString("X"));
+                }
+            }
+            if (args.Length >= 2 && args[0] == "assetcollect")
+            {
+                List<AssetState> list = Assets.Scan();
+                int idx = int.Parse(args[1]);
+                if (idx < 0 || idx >= list.Count) { Console.WriteLine("bad idx 0.." + (list.Count - 1)); return; }
+                int before = G.GetMoney();
+                int got;
+                string msg = Assets.Collect(list[idx], out got);
+                int after = G.GetMoney();
+                Console.WriteLine("assetcollect " + msg + "  money " + before + " -> " + after);
+            }
+            if (args.Length >= 2 && args[0] == "assetdestroy")
+            {
+                Scm.Init();
+                Scm.Run(0x0215, int.Parse(args[1]));
+                Console.WriteLine("assetdestroy handle=" + args[1] + " err=" + Scm.LastError);
+            }
+            if (args.Length > 0 && args[0] == "assetpoints")
+            {
+                List<TeleportPoint> ps = Assets.BuildPoints();
+                foreach (TeleportPoint pt in ps)
+                    Console.WriteLine(pt.Category + " | " + pt.Name + " | " + pt.Note + " | " + pt.X.ToString("F1") + "," + pt.Y.ToString("F1") + "," + pt.Z.ToString("F1"));
+                Console.WriteLine("points=" + ps.Count);
+            }
             if (args.Length > 0 && args[0] == "pickexport") Console.WriteLine(G.ExportPickups());
             if (args.Length > 0 && args[0] == "pickups") DumpPickups(args.Length > 1 ? int.Parse(args[1]) : 8);
             if (args.Length >= 3 && args[0] == "pickmap") PickMap(int.Parse(args[1]), int.Parse(args[2]));

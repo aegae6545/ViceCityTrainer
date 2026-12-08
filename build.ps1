@@ -8,7 +8,7 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 $all = Get-ChildItem -LiteralPath $src -Filter *.cs | ForEach-Object { $_.FullName }
 $modFiles  = $all | Where-Object { $_ -notlike '*\Test.cs' }
-$testFiles = $all | Where-Object { $_ -notmatch '\\(Program|UI|UI2|UI3|UI4|Overlay)\.cs$' }
+$testFiles = $all | Where-Object { $_ -notmatch '\\(Program|UI|UI2|UI3|UI4|UI5|UI6|Overlay)\.cs$' }
 
 $refs = @('/r:System.Windows.Forms.dll', '/r:System.Drawing.dll')
 $modArgs = @('/nologo', '/platform:x86', '/target:winexe', '/optimize+',

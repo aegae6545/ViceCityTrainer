@@ -74,6 +74,7 @@ namespace VCMod
         public const int WINFO_MODEL2 = 0x58;    // 第二模型号（-1 表示无）
         public const int WINFO_SLOT = 0x60;      // 武器槽（与 ped+0x408+i*0x18 的 i 对应）
         public const int PED_STATE = 0x244, PED_DIE = 54, PED_DEAD = 55;
+        public const int PED_OBJECTIVE = 0x164;   // eObjective：0x12 = 上车当司机
         public const int PED_MY_VEHICLE = 0x3A8, PED_IN_VEHICLE = 0x3AC;
         public const int PHYS_MOVE = 0x70;   // CPhysical::m_vecMoveSpeed
         public const int VEH_HEALTH = 0x204, VEH_DOORLOCK = 0x230, VEH_TYPE = 0x29C, VEH_DAMAGE = 0x2A0;
@@ -571,11 +572,22 @@ namespace VCMod
             return true;
         }
 
-        /// <summary>把 ped 放进车里。CPed::WarpPedIntoCar 是 thiscall，this=ped。</summary>
+        /// <summary>
+        /// 把 ped 放进车里。CPed::WarpPedIntoCar 是 thiscall，this=ped。
+        /// 关键：该函数只在 ped 的 objective 为 0x12（上车当司机）时才会调用
+        /// CVehicle 的司机注册（vehicle+0x1A8 = ped）并完成入车初始化；
+        /// objective 为其它值时会写完 m_pVehicle / pedState=50 后提前返回，
+        /// 留下「人已经在车里、但没有驾驶权」的半成品状态——表现就是刷车后
+        /// 必须下车再上车才能操控载具。所以调用前临时把 objective 置为 0x12，
+        /// 调用完还原，等价于游戏自己的进车流程。
+        /// </summary>
         public static bool WarpIntoCar(uint ped, uint veh)
         {
             if (!Ready || ped == 0 || veh == 0) return false;
+            int obj = P.ReadInt32((uint)(ped + PED_OBJECTIVE));
+            P.WriteInt32((uint)(ped + PED_OBJECTIVE), 0x12);
             P.Call(F_WARP_INTO_CAR, ped, veh);
+            P.WriteInt32((uint)(ped + PED_OBJECTIVE), obj);
             return PlayerVehicle() == veh;
         }
     }

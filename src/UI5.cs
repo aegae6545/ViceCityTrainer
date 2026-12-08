@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Text;
 using System.Windows.Forms;
 
 namespace VCMod
@@ -11,6 +12,8 @@ namespace VCMod
         private TabPage tabMission;
         private ListView lvMissions;
         private Label lblCurTask, lblOnMission, lblSelInfo;
+        private TextBox txtMissionDetail;
+        private Button btnMarkMission;
         private int _missionTick;
         private string _missionSig = "";
         private DateTime _stuckSince = DateTime.MinValue;
@@ -32,9 +35,9 @@ namespace VCMod
             });
             Lbl(g0, "判定：任务体线程在 = 进行中；$ONMISSION=1 且无任务体、无 intro 过场 = 可能卡住。", 260, 52, 690, 22);
 
-            GroupBox g1 = Group(t, "全部任务状态（主线 / 资产 / 支线，共 " + Mission.All.Length + " 项）", 8, 98, 960, 360);
+            GroupBox g1 = Group(t, "全部任务状态（主线 / 资产 / 支线，共 " + Mission.All.Length + " 项）", 8, 98, 960, 292);
             lvMissions = new ListView();
-            lvMissions.SetBounds(12, 22, 936, 272);
+            lvMissions.SetBounds(12, 22, 936, 220);
             lvMissions.View = View.Details;
             lvMissions.FullRowSelect = true;
             lvMissions.MultiSelect = false;
@@ -43,21 +46,31 @@ namespace VCMod
             lvMissions.Columns.Add("状态", 70);
             lvMissions.Columns.Add("任务", 190);
             lvMissions.Columns.Add("分类", 46);
-            lvMissions.Columns.Add("说明", 410);
+            lvMissions.Columns.Add("说明", 580);
             lvMissions.SelectedIndexChanged += delegate { UpdateSelectedInfo(); };
             g1.Controls.Add(lvMissions);
 
-            Btn(g1, "刷新列表", 12, 302, 84, 28, delegate { RefreshMissionList(); });
-            Btn(g1, "一键完成结算", 104, 302, 140, 28, delegate { DoCompleteSelected(); });
-            Btn(g1, "修复存档卡任务", 252, 302, 140, 28, delegate { Log(Mission.RepairSaveOnMission()); });
-            lblSelInfo = Lbl(g1, "选中正在进行的任务后点「一键完成结算」", 402, 304, 546, 24);
+            Btn(g1, "刷新列表", 12, 250, 84, 28, delegate { RefreshMissionList(); });
+            Btn(g1, "一键完成结算", 104, 250, 140, 28, delegate { DoCompleteSelected(); });
+            Btn(g1, "修复存档卡任务", 252, 250, 140, 28, delegate { Log(Mission.RepairSaveOnMission()); });
+            lblSelInfo = Lbl(g1, "选中任务后查看下方详情", 402, 252, 546, 24);
 
-            GroupBox g2 = Group(t, "说明", 8, 464, 960, 66);
-            Lbl(g2, "一键完成结算 = 原生结算：让任务线程跑游戏自己的结算段（MISSION PASSED、奖金、后续任务点、mission_cleanup、$ONMISSION）。", 12, 16, 936, 20);
-            Lbl(g2, "只能结算正在进行的任务；未开始的任务先进入任务点触发。开场/读档过场中 $ONMISSION 会暂时为 1，属正常。「修复存档」只补缺失值，改前备份。", 12, 38, 936, 20);
+            GroupBox g2 = Group(t, "说明（选中任务后自动显示地点 / 触发条件 / 前置）", 8, 392, 960, 136);
+            btnMarkMission = Btn(g2, "标记（60秒）", 812, 26, 136, 30, delegate { DoMarkSelected(); });
+            txtMissionDetail = new TextBox();
+            txtMissionDetail.SetBounds(12, 26, 790, 102);
+            txtMissionDetail.Multiline = true;
+            txtMissionDetail.ReadOnly = true;
+            txtMissionDetail.WordWrap = true;
+            txtMissionDetail.ScrollBars = ScrollBars.Vertical;
+            txtMissionDetail.BackColor = Color.White;
+            txtMissionDetail.BorderStyle = BorderStyle.FixedSingle;
+            txtMissionDetail.Font = new Font("Microsoft YaHei UI", 8f);
+            g2.Controls.Add(txtMissionDetail);
 
             RefreshMissionList();
             RefreshCurrentMission();
+            MissionMarker.Log = Log;
         }
 
         private MissionDef SelectedMission()
@@ -75,14 +88,58 @@ namespace VCMod
             RefreshCurrentMission();
         }
 
+        private void DoMarkSelected()
+        {
+            MissionDef m = SelectedMission();
+            if (m == null) { Log("先在列表里选一个任务"); return; }
+            Log(MissionMarker.Mark(m));
+        }
+
         private void UpdateSelectedInfo()
         {
             MissionDef m = SelectedMission();
-            if (m == null) { lblSelInfo.Text = "选中任务后点「一键完成结算」"; return; }
-            string s = m.Name + " · " + Mission.StatusTag(m) +
+            if (m == null)
+            {
+                if (btnMarkMission != null) btnMarkMission.Enabled = false;
+                lblSelInfo.Text = "选中任务后查看下方详情";
+                if (txtMissionDetail != null)
+                    txtMissionDetail.Text = "选中列表中的任务后，这里会显示：地点、触发条件、前置任务。\r\n" +
+                        "「标记（60秒）」会在游戏雷达/地图上标注该任务位置，60 秒后自动消失；再次标记会替换旧标记。\r\n" +
+                        "「一键完成结算」只对正在进行的任务有效：让任务线程跑游戏自己的结算段（奖金、后续任务点、mission_cleanup）。";
+                return;
+            }
+            lblSelInfo.Text = m.Name + " · " + Mission.StatusTag(m) +
                        (m.Reward > 0 ? " · 奖金 $" + m.Reward : "") +
                        (m.HasFlag ? " · g" + m.Flag : " · 无标志");
-            lblSelInfo.Text = s;
+
+            MissionExtra e = MissionInfo.Get(m);
+            if (btnMarkMission != null) btnMarkMission.Enabled = e != null && e.HasPoint;
+            StringBuilder sb = new StringBuilder();
+            sb.Append("任务：").Append(m.Name);
+            if (m.English.Length > 0) sb.Append("（").Append(m.English).Append("）");
+            sb.Append("    分类：").Append(m.Category).Append("    状态：").Append(Mission.StatusTag(m));
+            if (m.Reward > 0) sb.Append("    奖金：$").Append(m.Reward);
+            sb.AppendLine();
+            if (e != null)
+            {
+                sb.Append("地点：").AppendLine(e.Location);
+                sb.Append("触发：").AppendLine(e.Trigger);
+                sb.Append("前置：").AppendLine(string.IsNullOrEmpty(e.Prereq) ? "无" : e.Prereq);
+                if (e.HasPoint)
+                {
+                    int n = e.Points.Length / 3;
+                    sb.Append("坐标：").Append(e.Points[0].ToString("F1")).Append(", ").Append(e.Points[1].ToString("F1"));
+                    if (n > 1) sb.Append("（共 ").Append(n).Append(" 处，标记时自动选离你最近的一处）");
+                    sb.AppendLine();
+                }
+                else sb.AppendLine("坐标：无固定接取点（不需要标记）");
+            }
+            else
+            {
+                sb.Append("地点：未收录（脚本 ").Append(m.OfferScript).AppendLine("）");
+            }
+            sb.Append("提示：点「标记（60秒）」在游戏雷达上标注位置；标记只存在 60 秒，不会写存档。");
+            txtMissionDetail.Text = sb.ToString();
         }
 
         private void RefreshMissionList()

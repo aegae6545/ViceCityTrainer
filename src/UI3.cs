@@ -99,10 +99,12 @@ namespace VCMod
             }
             EnsureFocusGuard();     // 手动先开游戏、再开修改器时也要把护卫拉起来
             int pid = all[0].Pid;
+            try { MissionMarker.RemoveNow(); } catch { }
             try { Scm.Shutdown(); } catch { }
             try { Hooks.UninstallAll(); } catch { }
             try { G.FreeAll(); } catch { }
             Feat.ResetHookState();
+            playerSynced = false;
             if (P.Attached) P.Detach();
             if (P.Attach(pid))
             {
@@ -170,6 +172,7 @@ namespace VCMod
                     if (G.Ready) Feat.Tick();
                 }
                 catch { }
+                try { MissionMarker.Tick(); } catch { }
                 Thread.Sleep(20);
             }
         }
@@ -186,6 +189,7 @@ namespace VCMod
                     if (overlay != null) overlay.SetText("");
                     return;
                 }
+                if (!playerSynced) { playerSynced = true; SyncPlayerUi(); }
                 float x, y, z;
                 G.GetPos(out x, out y, out z);
                 float speed = G.Speed(ped);
@@ -215,6 +219,7 @@ namespace VCMod
                     lblMissionTimer.Text = "任务计时器：" + (ti.Active ? TimerInfo.FormatMs(ti.Ms) : "--");
                 }
                 if (tabs.SelectedTab == tabMission && (++_missionTick % 4 == 0)) { RefreshMissionLive(); RefreshCurrentMission(); }
+                try { RefreshAssetTeleportLive(); } catch { }
                 if (tabs.SelectedTab == tabCheats && flagBoxes.Count > 0) RefreshFlagBoxes();
                 if (tabs.SelectedTab == tabWushuang && (++_pickTick % 5 == 0)) RefreshPickupLabel();
                 if (tabs.SelectedTab == tabCombat && lblHook != null) lblHook.Text = "代码钩子：" + Hooks.Bullet.Status();
@@ -256,8 +261,10 @@ namespace VCMod
             {
                 numHealth.Value = (decimal)Math.Max(0, Math.Min(255, (int)G.GetHealth()));
                 numArmour.Value = (decimal)Math.Max(0, Math.Min(255, (int)G.GetArmour()));
-                numMaxHp.Value = (decimal)Math.Max(1, Math.Min(255, G.GetMaxHealth()));
-                numMaxArmour.Value = (decimal)Math.Max(1, Math.Min(255, G.GetMaxArmour()));
+                int mh = G.GetMaxHealth(); if (mh <= 0) mh = 100;
+                int ma = G.GetMaxArmour(); if (ma <= 0) ma = 100;
+                numMaxHp.Value = (decimal)Math.Max(1, Math.Min(255, mh));
+                numMaxArmour.Value = (decimal)Math.Max(1, Math.Min(255, ma));
                 Feat.MaxHealth = (int)numMaxHp.Value; Feat.MaxArmour = (int)numMaxArmour.Value;
                 numMoney.Value = Math.Max(0, Math.Min(999999999, G.GetMoney()));
                 numWanted.Value = Math.Max(0, Math.Min(6, G.GetWanted()));
